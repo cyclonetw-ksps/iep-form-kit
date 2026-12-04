@@ -84,6 +84,7 @@ test('deid 命令遇到重掃殘留時結束碼 1', async () => {
   assert.equal(r.status, 1);
   assert.ok(JSON.parse(r.stdout)[0].residual.some((x) => x.rule === 'mobile'));
   assert.equal(run(['deid', src, '--out-dir', join(dir, 'o2'), '--style', 'bad']).status, 2);
+  assert.equal(run(['deid', src, '--out-dir', join(dir, 'o3'), '--terms', join(dir, 'no-such.txt')]).status, 2);
 });
 
 test('單檔命令列在沒有 node_modules 的資料夾可執行 detect 與 lint', () => {
@@ -106,5 +107,7 @@ test('SKILL.md 寫明真實姓名不放進提示詞，並列出所有命令', ()
   const md = readFileSync(root('skills/iep-form/SKILL.md'), 'utf8');
   assert.match(md, /^---\nname: iep-form\ndescription: /);
   assert.match(md, /真實姓名[^\n]*不放進任何提示詞/);
+  assert.match(md, /`student` 欄也放代號/);
+  assert.doesNotMatch(md, /真實姓名只在最後一步寫進/);
   for (const cmd of ['deid', 'detect', 'options', 'rules', 'lint', 'fill', 'draft']) assert.match(md, new RegExp(`iep-form\\.mjs ${cmd}`));
 });
