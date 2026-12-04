@@ -115,15 +115,28 @@ function escapeRegExp(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** 逐字對應：全格文字的第 i 個字在哪個 w:t、第幾個位置。 */
+function ownParagraph(node) {
+  for (let n = node.parentNode; n; n = n.parentNode) {
+    if (n.nodeType === 1 && n.namespaceURI === W_NS && n.localName === 'p') return n;
+  }
+  return null;
+}
+
+/** 逐字對應：全格文字的第 i 個字在哪個 w:t、第幾個位置。段落之間放換行，避免跨段誤配。 */
 function charMap(tc) {
-  const nodes = all(tc, 't');
   let full = '';
   const map = [];
-  for (const t of nodes) {
-    const s = t.textContent;
-    for (let i = 0; i < s.length; i += 1) map.push([t, i]);
-    full += s;
+  for (const p of all(tc, 'p')) {
+    if (full) {
+      full += '\n';
+      map.push(null);
+    }
+    for (const t of all(p, 't')) {
+      if (ownParagraph(t) !== p) continue; // 文字方塊裡的巢狀段落另算
+      const s = t.textContent;
+      for (let i = 0; i < s.length; i += 1) map.push([t, i]);
+      full += s;
+    }
   }
   return { full, map };
 }
@@ -133,7 +146,8 @@ function charMap(tc) {
  * 回傳 'ok' | 'not-found' | 'ambiguous'。
  */
 export function check(tc, spec) {
-  const [context, label] = spec.includes('>') ? spec.split('>', 2) : [null, spec];
+  const cut = spec.indexOf('>');
+  const [context, label] = cut >= 0 ? [spec.slice(0, cut), spec.slice(cut + 1)] : [null, spec];
   const { full, map } = charMap(tc);
   let from = 0;
   if (context) {

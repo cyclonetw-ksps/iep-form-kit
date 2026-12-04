@@ -21,6 +21,8 @@ function rowText(row) {
   return row.cells.map((c) => squash(textOf(c.tc))).join('|');
 }
 
+const colon = (t) => t.match(/[：:]/)?.[0] ?? '：';
+
 function loc(table, row, col, label) {
   return { table, row, col, label: squash(label).slice(0, 60) };
 }
@@ -64,7 +66,13 @@ export function detectGoalTable(grid, tableIndex) {
   if (start && start.vMerge === 'restart') {
     while (cellAt(grid, firstGoalRow + rowsPerGoal, goalCol)?.vMerge === 'continue') rowsPerGoal += 1;
   }
-  const slots = Math.floor((grid.length - firstGoalRow) / rowsPerGoal);
+  // 只數結構跟第一組一樣的列組，表尾若還有說明或簽名列不算進去
+  const shape = (r) => grid[r]?.cells.map((c) => `${c.span}${c.vMerge ? c.vMerge[0] : ''}`).join(',');
+  const groupShape = (k) => Array.from({ length: rowsPerGoal }, (_, i) => shape(firstGoalRow + k * rowsPerGoal + i)).join('|');
+  const first = groupShape(0);
+  let slots = 1;
+  while (firstGoalRow + (slots + 1) * rowsPerGoal <= grid.length && groupShape(slots) === first) slots += 1;
+  const trailingRows = grid.length - (firstGoalRow + slots * rowsPerGoal);
 
   const fields = [];
   for (const role of GOAL_ROLES) {
@@ -79,15 +87,15 @@ export function detectGoalTable(grid, tableIndex) {
     for (const c of grid[r].cells) {
       const t = squash(textOf(c.tc));
       if (!extra.title && /學期/.test(t) && /領域/.test(t)) extra.title = loc(tableIndex, r, c.col, t);
-      else if (/^學生[：:]/.test(t)) extra.student = { ...loc(tableIndex, r, c.col, t), labelText: '：' };
-      else if (/^班級[：:]/.test(t)) extra.class = { ...loc(tableIndex, r, c.col, t), labelText: '：' };
-      else if (/^(教學者|任課教師|教師)[：:]/.test(t)) extra.teacher = { ...loc(tableIndex, r, c.col, t), labelText: '：' };
+      else if (/^學生[：:]/.test(t)) extra.student = { ...loc(tableIndex, r, c.col, t), labelText: colon(t) };
+      else if (/^班級[：:]/.test(t)) extra.class = { ...loc(tableIndex, r, c.col, t), labelText: colon(t) };
+      else if (/^(教學者|任課教師|教師)[：:]/.test(t)) extra.teacher = { ...loc(tableIndex, r, c.col, t), labelText: colon(t) };
       else if (!extra.annualGoals && (/^1[.．、]/.test(t) || /^學年(教育)?目標/.test(t))) extra.annualGoals = loc(tableIndex, r, c.col, t);
     }
   }
 
   const missing = GOAL_ROLES.filter((r) => !roleCols.has(r.key)).map((r) => r.key);
-  return { table: tableIndex, headerRows, firstGoalRow, rowsPerGoal, slots, fields, ...extra, missing };
+  return { table: tableIndex, headerRows, firstGoalRow, rowsPerGoal, slots, trailingRows, fields, ...extra, missing };
 }
 
 // 現況表：表頭有「現況」，第一欄是項目名稱。

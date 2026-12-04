@@ -69,7 +69,7 @@ function fillProfile(tables, detected, profile, out) {
     for (const spec of labels) {
       const r = check(tc, spec);
       if (r === 'ok') filled.push(`profile.${side}:${spec}`);
-      else unmatched.push({ field: `profile.${side}`, value: spec, reason: '找不到這個選項' });
+      else unmatched.push({ field: `profile.${side}`, value: spec, reason: r === 'ambiguous' ? '選項出現不只一次，請寫成「前文>選項」' : '找不到這個選項' });
     }
     if (note) {
       insertParagraphs(tc, note, { marker: '說明' });
@@ -153,7 +153,7 @@ function fillGoalTable(tbl, entry, out, label) {
   for (const key of ['student', 'class', 'teacher']) {
     if (!entry[key]) continue;
     const tc = at(info[key]);
-    if (tc && appendToLabel(tc, '：', entry[key])) filled.push(`${label}.${key}`);
+    if (tc && appendToLabel(tc, info[key].labelText ?? '：', entry[key])) filled.push(`${label}.${key}`);
     else unmatched.push({ field: `${label}.${key}`, reason: '找不到這個標籤' });
   }
   if (entry.annualGoals?.length) {
