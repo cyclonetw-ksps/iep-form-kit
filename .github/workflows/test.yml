@@ -20,5 +20,5 @@ jobs:
       - run: pnpm build
       - uses: actions/upload-artifact@v4
         with:
-          name: deid-html
-          path: dist/deid.html
+          name: dist
+          path: dist/

@@ -30,6 +30,24 @@ node bin/iep-form.mjs fill 空白表.docx --data 資料.json --out 輸出.docx -
 
 程式寫法：`src/` 只用 DOM 標準 API、JSZip 與 @xmldom/xmldom，瀏覽器與 Node 都能直接用。
 
+## 填表網頁（給各縣市老師）
+
+`pnpm build` 產出 `dist/iep-fill.html`（Releases 也有）。用瀏覽器打開後：
+
+1. 上傳自己縣市的 IEP 空白表（.docx），網頁列出找到的目標表與現況欄位位置。
+2. 填基本資料（學生、班級只寫進檔案，不放進提示詞）。
+3. 一次一個領域：填去識別化的現況、評量區間與單元，按「複製提示詞」貼到自己慣用的 AI；把 AI 回覆貼回來，網頁依規則檢查（一個目標多個行為、標準低於 4、代碼不在表上、起訖過長、缺特需目標等）。
+4. 學生現況（可略）：網頁把表上每個項目可勾選的選項放進提示詞，AI 只能照原字勾選。
+5. 填進空白表下載；只有 PDF 的話下載「內容稿」自行複製。可存成資料檔（JSON）下次接著做。
+
+## 共用資料包 v1
+
+`data/v1/rules.json`（目標寫法、日期、評量、一致性規則）與 `data/v1/codes/<縣市-學年>.json`（評量代碼）。`pnpm build` 會複製到 `dist/v1/`，部署後路徑就是 `/v1/rules.json`，agent 與其他工具可以直接讀。版本號放在路徑裡，規則改版時另開 `/v2/`，舊版不動。
+
+```sh
+node bin/iep-form.mjs lint 資料.json --codes nantou-115   # 有 error 時結束碼 1
+```
+
 ## 去識別化工具（離線單一網頁）
 
 `pnpm build` 會產出 `dist/deid.html`，也可以到 GitHub Releases 直接下載。用法：

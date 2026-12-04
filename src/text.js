@@ -115,6 +115,11 @@ function escapeRegExp(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** 字與字之間容許空白（不跨段）。 */
+function loose(s) {
+  return [...s.replace(/[\s\u3000]+/g, '')].map(escapeRegExp).join('[ \\t\\u3000]*');
+}
+
 function ownParagraph(node) {
   for (let n = node.parentNode; n; n = n.parentNode) {
     if (n.nodeType === 1 && n.namespaceURI === W_NS && n.localName === 'p') return n;
@@ -151,11 +156,12 @@ export function check(tc, spec) {
   const { full, map } = charMap(tc);
   let from = 0;
   if (context) {
-    from = full.indexOf(context);
-    if (from < 0) return 'not-found';
-    from += context.length;
+    // 前文與選項都忽略字與字之間的空白（表上常用空白排版）
+    const m = new RegExp(loose(context.trim())).exec(full);
+    if (!m) return 'not-found';
+    from = m.index + m[0].length;
   }
-  const re = new RegExp(`[□○■●][ \\u3000]*${escapeRegExp(label.trim())}`, 'g');
+  const re = new RegExp(`[□○■●][ \\t\\u3000]*${loose(label.trim())}`, 'g');
   re.lastIndex = from;
   const first = re.exec(full);
   if (!first) return 'not-found';
