@@ -114,9 +114,13 @@ async function main(argv) {
         mkdirSync(dir, { recursive: true });
         let dirty = 0;
         const results = [];
+        const used = new Set();
         for (const f of inputs) {
           const { bytes, report } = await deidentify(readFileSync(f), { terms, nameStyle: values.style });
-          const name = deidentifyFileName(basename(f), report);
+          // 不同學生遮蔽後可能同名（林小虎、林大虎都成林〇虎），也不覆蓋資料夾裡原有的檔案
+          let name = deidentifyFileName(basename(f), report);
+          while (used.has(name) || existsSync(join(dir, name))) name = name.replace(/(\.\w+)?$/, '-1$1');
+          used.add(name);
           writeFileSync(join(dir, name), bytes);
           const replaced = Object.values(report.parts).reduce((a, t) => a + Object.values(t).reduce((x, y) => x + y, 0), 0);
           const residual = report.residual.reduce((a, r) => a + r.count, 0);

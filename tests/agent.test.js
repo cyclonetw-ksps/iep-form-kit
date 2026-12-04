@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync, copyFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, copyFileSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -55,6 +55,20 @@ test('deid 命令處理虛構個資樣本後殘留 0，且輸出不印原始姓�
   const [name] = readdirSync(out);
   assert.match(name, /-去識別\.docx$/);
   assert.ok(!name.includes(FAKE.student));
+});
+
+test('deid 命令：輸出同名的檔案不互相覆蓋', async () => {
+  const dir = tmp();
+  const bytes = await buildFakeDocx();
+  // 兩個資料夾裡的同名檔，去識別後檔名一定相同
+  for (const sub of ['a', 'b']) {
+    mkdirSync(join(dir, sub));
+    writeFileSync(join(dir, sub, 'IEP.docx'), bytes);
+  }
+  const out = join(dir, 'out');
+  const r = run(['deid', join(dir, 'a', 'IEP.docx'), join(dir, 'b', 'IEP.docx'), '--out-dir', out]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(readdirSync(out).sort(), ['IEP-去識別-1.docx', 'IEP-去識別.docx']);
 });
 
 test('deid 命令遇到重掃殘留時結束碼 1', async () => {
