@@ -1,6 +1,6 @@
 // 目標檢查：依資料包規則檢查 fill@1 資料，給老師看哪裡要改。不改資料。
 
-const DATE = /(\d{2,3})\s*[.／/年-]\s*(\d{1,2})\s*[.／/月-]\s*(\d{1,2})\s*日?/;
+const DATE = /(?<!\d)(\d{2,3})\s*[.／/年-]\s*(\d{1,2})\s*[.／/月-]\s*(\d{1,2})\s*日?/;
 const SPAN = new RegExp(`${DATE.source}\\s*[｜|~～\\-－–—至到]+\\s*${DATE.source}`);
 const SPECIAL = /（(學習策略|社會技巧|生活管理|溝通訓練|定向行動|點字|功能性動作訓練|輔助科技應用|職業教育|情意發展|領導才能|創造力|獨立研究)）\s*$/;
 
@@ -64,7 +64,7 @@ export function lintFillData(data, { codes } = {}) {
         push('warn', where, 'no-criterion-in-text', '百分比或次數不要寫在目標句，放在評量標準欄。');
       if (/^(培養|增進|提升|加強|建立|發展)/.test(text)) push('warn', where, 'learner-subject', '以學生為主語，寫學生「能做到什麼」。');
 
-      const a = Number(String(g.annual ?? '').replace(/\D/g, ''));
+      const a = Number(String(g.annual ?? '').trim().match(/^\d+/)?.[0] ?? NaN);
       if (!a || a > annual.length) push('error', where, 'annual-ref', `對應學年目標「${g.annual ?? ''}」不存在。`);
       else if (annualSpecial[a - 1] && !SPECIAL.test(text))
         push('warn', where, 'special-needs-separate', `對應的學年目標是特需（${annualSpecial[a - 1]}），學期目標句末也要加註「（${annualSpecial[a - 1]}）」。`);
