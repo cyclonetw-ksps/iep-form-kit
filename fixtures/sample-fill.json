@@ -1,0 +1,61 @@
+{
+  "schema": "iep-form-kit/fill@1",
+  "_note": "全部是虛構範例：學生、班級、教學者都用代號，不對應任何真實學生。",
+  "profile": {
+    "items": {
+      "學業能力": {
+        "check": ["一般電腦"],
+        "supplement": "1. 115年9月10日：能讀出二年級常用字，三年級以上生字需注音輔助。\n2. 115年9月10日：二位數加減法正確，進位時需要具體物操作。"
+      },
+      "情緒／社會技巧": {
+        "needsCheck": ["個人顯著弱勢，建議列入特教需求。"]
+      }
+    },
+    "strengths": ["生活管理", "溝通能力"],
+    "strengthsNote": "生活自理能獨立完成；口語表達清楚，願意主動求助。",
+    "weaknesses": ["學業能力"],
+    "weaknessesNote": "識字量與閱讀理解落後同年級約兩個年級。",
+    "impact": "原班國語課的課文長度超出識字量，需要報讀與簡化學習單才能參與課堂。"
+  },
+  "goalTables": [
+    {
+      "schoolYear": "115",
+      "semester": "一",
+      "domain": "語文（國語文）",
+      "integrated": "學習策略",
+      "student": "A生",
+      "class": "三年甲班",
+      "teacher": "T1",
+      "annualGoals": [
+        "能認讀三年級常用字詞。",
+        "能理解短文的主要內容。",
+        "能寫出通順的完整句子。"
+      ],
+      "semesterGoals": [
+        { "annual": "1", "goal": "能在提示下認讀第一課生字。", "span": "115.9.1-115.9.30", "method": "B", "support": "V", "standard": "4" },
+        { "annual": "1", "goal": "能認讀第二課生字。", "span": "115.10.1-115.10.31", "method": "B", "support": "I", "standard": "4" },
+        { "annual": "2", "goal": "能說出短文的主角。", "span": "115.9.1-115.10.31", "method": "B", "support": "P", "standard": "4" },
+        { "annual": "2", "goal": "能說出短文發生的地點。", "span": "115.11.1-115.11.30", "method": "B", "support": "I", "standard": "4" },
+        { "annual": "3", "goal": "能用「因為……所以……」造句。", "span": "115.11.1-115.12.31", "method": "A", "support": "V", "standard": "4" },
+        { "annual": "3", "goal": "能寫出一句描述圖片的句子。", "span": "115.12.1-116.1.20", "method": "A", "support": "P", "standard": "4" },
+        { "annual": "3", "goal": "能寫出兩句連貫的句子。", "span": "115.12.1-116.1.20", "method": "A", "support": "I", "standard": "4" },
+        { "annual": "1", "goal": "能認讀第三課生字。", "span": "115.11.1-115.11.30", "method": "B", "support": "I", "standard": "4" },
+        { "annual": "2", "goal": "能依序說出短文的兩個事件。", "span": "115.12.1-116.1.20", "method": "B", "support": "V", "standard": "4" },
+        { "annual": "1", "goal": "能認讀第四課生字。", "span": "115.12.1-116.1.20", "method": "B", "support": "I", "standard": "4" }
+      ]
+    },
+    {
+      "schoolYear": "115",
+      "semester": "一",
+      "domain": "數學",
+      "student": "A生",
+      "class": "三年甲班",
+      "teacher": "T2",
+      "annualGoals": ["能正確計算三位數加減法。"],
+      "semesterGoals": [
+        { "annual": "1", "goal": "能計算不進位的三位數加法。", "span": "115.9.1-115.10.31", "method": "A", "support": "I", "standard": "4" },
+        { "annual": "1", "goal": "能用定位板計算進位加法。", "span": "115.11.1-116.1.20", "method": "D", "support": "AT", "standard": "4" }
+      ]
+    }
+  ]
+}

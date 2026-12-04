@@ -1,0 +1,26 @@
+{
+  "name": "iep-form-kit",
+  "version": "0.1.0",
+  "description": "把 IEP 內容就地填進各縣市空白 docx，以及離線去識別化 docx 的工具組",
+  "type": "module",
+  "private": true,
+  "license": "UNLICENSED",
+  "packageManager": "pnpm@11.10.0",
+  "bin": {
+    "iep-form": "./bin/iep-form.mjs"
+  },
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "node --test \"tests/**/*.test.js\"",
+    "validate:private": "node scripts/validate-private.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "^0.9.12",
+    "jszip": "3.10.1"
+  }
+}
