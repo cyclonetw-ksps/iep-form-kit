@@ -1,0 +1,5 @@
+node_modules/
+output/
+private/
+*.local.*
+.DS_Store
