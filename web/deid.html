@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>文件去識別化（離線版）</title>
+<style>
+  :root {
+    --ink: #1f2933; --muted: #52606d; --line: #cbd2d9; --bg: #f7f8fa; --card: #fff;
+    --accent: #0b6e4f; --accent-ink: #fff; --warn: #8a4b00; --warn-bg: #fff4e0; --bad: #b42318; --focus: #1d4ed8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.7 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 20px 64px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  h2 { font-size: 1.15rem; margin: 0 0 12px; }
+  .lead { color: var(--muted); margin: 0 0 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 0 0 16px; }
+  .step { display: inline-block; min-width: 1.8em; height: 1.8em; line-height: 1.8em; text-align: center; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 700; margin-right: 8px; font-size: .9rem; }
+  #drop { border: 2px dashed var(--line); border-radius: 10px; padding: 28px; text-align: center; background: #fbfcfd; }
+  #drop.over { border-color: var(--accent); background: #eef8f3; }
+  button, .btn { white-space: nowrap; font: inherit; padding: 8px 18px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+  button.secondary { background: #fff; color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 12px; }
+  legend { font-weight: 700; margin-bottom: 4px; }
+  fieldset label, .chips label { margin-right: 14px; white-space: nowrap; display: inline-block; }
+  label[for=terms] { display: block; margin-bottom: 4px; }
+  textarea { width: 100%; min-height: 90px; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+  ul.files { list-style: none; padding: 0; margin: 12px 0 0; }
+  ul.files li { padding: 6px 0; border-bottom: 1px solid #eef0f2; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .hint { color: var(--muted); font-size: .92rem; }
+  .warn { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 8px 12px; margin: 8px 0 0; }
+  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+  th, td:nth-child(2), td:nth-child(3) { white-space: nowrap; }
+  #pick:focus-visible + p, #drop:focus-within .btn { outline: 3px solid var(--focus); outline-offset: 2px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #eef0f2; vertical-align: top; }
+  .ok { color: var(--accent); font-weight: 700; }
+  .bad { color: var(--bad); font-weight: 700; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  footer { color: var(--muted); font-size: .85rem; margin-top: 28px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>文件去識別化（離線版）</h1>
+  <p class="lead">把含有學生、家長、教師個資的 Word 檔（.docx）或 .odt 丟進來，姓名、身分證字號、電話、地址、電子郵件會換成代號。檔案只在這台電腦的瀏覽器裡處理，不會上傳到任何地方；這個網頁也被設定成不能連網。</p>
+
+  <section class="card" aria-labelledby="h-files">
+    <h2 id="h-files"><span class="step">1</span>選檔案</h2>
+    <div id="drop">
+      <p>把檔案拖到這裡，或</p>
+      <label class="btn" for="pick">選擇檔案</label>
+      <input id="pick" class="sr-only" type="file" multiple accept=".docx,.odt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text">
+      <p class="hint">可一次選多個。舊版 .doc 請先在 Word「另存新檔 → Word 文件 (*.docx)」。</p>
+    </div>
+    <ul class="files" id="files" aria-live="polite"></ul>
+  </section>
+
+  <section class="card" aria-labelledby="h-check">
+    <h2 id="h-check"><span class="step">2</span>確認要換掉的內容</h2>
+    <p class="hint" id="found-hint">選好檔案後，這裡會列出自動找到的姓名與個資。誤判的請取消勾選。</p>
+    <div class="chips" id="found"></div>
+    <fieldset>
+      <legend>姓名換成</legend>
+      <label><input type="radio" name="style" value="mask" checked> 王〇明（保留姓與最後一字）</label>
+      <label><input type="radio" name="style" value="code"> 人物A、人物B</label>
+    </fieldset>
+    <fieldset>
+      <legend>也要換掉</legend>
+      <label><input type="checkbox" id="given" checked> 只寫名字的地方（例：小明）</label>
+      <label><input type="checkbox" name="pat" value="id" checked> 身分證字號</label>
+      <label><input type="checkbox" name="pat" value="mobile" checked> 手機</label>
+      <label><input type="checkbox" name="pat" value="phone" checked> 市話</label>
+      <label><input type="checkbox" name="pat" value="email" checked> 電子郵件</label>
+      <label><input type="checkbox" name="pat" value="address" checked> 地址</label>
+      <label><input type="checkbox" name="pat" value="birthday" checked> 生日</label>
+    </fieldset>
+    <label for="terms"><strong>自己補充要換掉的詞</strong>（每行一個；要指定代號就寫「原詞=代號」，例如「王小明=A生」、「愛心國小=某國小」）</label>
+    <textarea id="terms" spellcheck="false"></textarea>
+  </section>
+
+  <section class="card" aria-labelledby="h-run">
+    <h2 id="h-run"><span class="step">3</span>處理與下載</h2>
+    <div class="row">
+      <button id="run" disabled>開始去識別化</button>
+      <button id="zip" class="secondary" disabled>全部下載（zip）</button>
+    </div>
+    <p class="hint" id="status" role="status" aria-live="polite"></p>
+    <div id="results"></div>
+  </section>
+
+  <footer>
+    <p>處理方式：只換掉文字，不重畫表格，Word 打開版面和原檔一樣。文件摘要裡的作者、最後修改者、標題、公司會清空；修訂與註解的作者名稱會換成「作者」。圖片裡的文字無法處理，請自己檢查。</p>
+    <p>原始碼：iep-form-kit（GitHub cyclonetw-ksps）。</p>
+  </footer>
+</main>
+<script>/*APP*/</script>
+</body>
+</html>

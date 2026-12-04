@@ -14,13 +14,17 @@
   },
   "scripts": {
     "test": "node --test \"tests/**/*.test.js\"",
-    "validate:private": "node scripts/validate-private.mjs"
+    "validate:private": "node scripts/validate-private.mjs",
+    "build": "node scripts/build.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "@xmldom/xmldom": "^0.9.12",
     "jszip": "3.10.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

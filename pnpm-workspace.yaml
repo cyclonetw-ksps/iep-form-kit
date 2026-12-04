@@ -1,0 +1,3 @@
+# esbuild 的 postinstall 只是檢查平台執行檔，不需要跑；平台執行檔由 optionalDependencies 提供。
+allowBuilds:
+  esbuild: false

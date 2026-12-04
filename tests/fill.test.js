@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fillDocx, detectDocx } from '../src/index.js';
 import { readFixture, sampleData, snapshot } from './helpers.js';
-import { kids, kid, all, textOf, wattr } from '../src/ooxml.js';
+import { kids, all, textOf, wattr } from '../src/ooxml.js';
 import { cellAt } from '../src/grid.js';
 
 const GOAL_T = 14;
@@ -173,5 +173,4 @@ test('沒有指定的檔案部分（頁首、樣式）原封不動', async () =>
     const [x, y] = await Promise.all([z1.file(name).async('uint8array'), z2.file(name).async('uint8array')]);
     assert.deepEqual(Buffer.from(y), Buffer.from(x), `${name} 被改`);
   }
-  assert.ok(kid);
 });
