@@ -10,7 +10,35 @@
 
 ## 狀態
 
-開發中。第一刀是填表引擎（偵測欄位、就地填寫）。
+開發中。第一刀填表引擎已可用：偵測欄位、就地填寫學年／學期目標表與學生現況欄位。
+
+## 填表引擎用法
+
+```sh
+# 看這份空白表找得到哪些欄位（表格、列、欄）
+node bin/iep-form.mjs detect 空白表.docx
+
+# 把資料填進去
+node bin/iep-form.mjs fill 空白表.docx --data 資料.json --out 輸出.docx --report 報告.json
+```
+
+- 資料格式見 `fixtures/sample-fill.json`（全部虛構代號）。
+- 資料指到表上找不到的欄位時不輸出檔案，結束碼 1，並列出對不上的項目；加 `--partial` 才允許部分輸出。用法錯誤結束碼 2。
+- 目標比空白表的列多時，複製第一組目標列；少時刪掉多的列組，表尾框線保留。
+- 勾選只把選項前的 □ 改成 ■、○ 改成 ●；文字寫在題幹後的新段落，原題幹一字不動。
+- 舊版 .doc 請先用 Word「另存新檔 → Word 文件 (*.docx)」。
+
+程式寫法：`src/` 只用 DOM 標準 API、JSZip 與 @xmldom/xmldom，瀏覽器與 Node 都能直接用。
+
+## 學生資料
+
+真實學生的 IEP 不進這個 repo。本機驗證時放在 repo 外的資料夾：
+
+```sh
+IEP_PRIVATE_DIR=/path/to/private pnpm validate:private
+```
+
+這支腳本只印代號與表格結構，不印任何內文。
 
 ## 測試
 
