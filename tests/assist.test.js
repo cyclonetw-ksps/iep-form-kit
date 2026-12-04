@@ -190,3 +190,12 @@ test('內容稿會去掉 XML 不允許的控制字元', async () => {
   assert.match(xml, /能認讀生字。/);
   await loadDocx(await buildDraftDocx(d));
 });
+
+test('檢查器：「第1點」對到學年目標 1；特需註記後多一個句號也算', () => {
+  const issues = rulesOf(
+    lintFillData(data([goal({ annual: '第1點' }), goal({ annual: '2', goal: '能畫出段落關鍵句。（學習策略）。', span: '115.09.01｜116.01.20' })], ['能說出課文重點。', '能用畫重點找出關鍵句。（學習策略）。']), { codes }),
+  );
+  assert.ok(!issues.includes('error:annual-ref'));
+  assert.ok(!issues.includes('warn:special-needs-separate'));
+  assert.ok(!issues.includes('warn:special-needs-required'));
+});

@@ -110,6 +110,7 @@ async function main(argv) {
         const dir = values['out-dir'];
         if (!dir) fail(2, `deid 需要 --out-dir\n${USAGE}`);
         if (values.style && !['mask', 'code'].includes(values.style)) fail(2, '--style 只能是 mask 或 code');
+        if (values.terms && !existsSync(values.terms)) fail(2, `找不到詞表檔：${values.terms}`);
         const terms = values.terms ? readFileSync(values.terms, 'utf8') : undefined;
         mkdirSync(dir, { recursive: true });
         let dirty = 0;
