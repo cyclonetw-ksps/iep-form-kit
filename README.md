@@ -30,6 +30,21 @@ node bin/iep-form.mjs fill 空白表.docx --data 資料.json --out 輸出.docx -
 
 程式寫法：`src/` 只用 DOM 標準 API、JSZip 與 @xmldom/xmldom，瀏覽器與 Node 都能直接用。
 
+## 去識別化工具（離線單一網頁）
+
+`pnpm build` 會產出 `dist/deid.html`，也可以到 GitHub Releases 直接下載。用法：
+
+1. 用瀏覽器打開 `deid.html`（直接雙擊就好，不用網路）。
+2. 拖入一份或多份 .docx／.odt。
+3. 確認自動找到的姓名與個資，誤判的取消勾選，沒找到的自己補。
+4. 按「開始去識別化」，再按「全部下載（zip）」。
+
+會處理：本文、表格、頁首頁尾、註腳、註解（含作者）、追蹤修訂裡刪除的文字、文件摘要（作者、最後修改者、標題、公司）、超連結的 mailto、customXml。姓名預設換成「王〇明」，也可選「人物A」。只換文字，不動 run 與格式，Word 打開版面不變；處理完會重掃一次，列出還沒換到的數量。
+
+做不到：圖片裡的文字（會提醒有幾張圖）、沒有標籤又沒被列進名單的自由敘寫個資。網頁設了 CSP（`connect-src 'none'`），即使放在網站上也不能把檔案送出去。
+
+程式介面：`deidentify(bytes, options)`、`findPersonalData(bytes)`、`scan(bytes, ...)`，見 `src/deid.js`。
+
 ## 學生資料
 
 真實學生的 IEP 不進這個 repo。本機驗證時放在 repo 外的資料夾：
