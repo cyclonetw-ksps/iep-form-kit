@@ -22,7 +22,7 @@ test('虛構個資樣本處理後重掃殘留 0 筆', async () => {
   const { bytes, report } = await deidentify(await buildFakeDocx());
   assert.deepEqual(report.residual, []);
   const doc = await partText(bytes, 'word/document.xml');
-  for (const v of Object.values(FAKE)) assert.ok(!doc.includes(v), `本文仍有 ${v}`);
+  for (const [k, v] of Object.entries(FAKE)) assert.ok(!doc.includes(v), `本文仍有 ${k}`);
   assert.ok(!doc.includes('小虎在'), '只寫名字的地方沒換到');
   assert.ok(doc.includes(maskName(FAKE.student)));
   assert.ok(doc.includes('南投縣埔里鎮（地址已遮蔽）'));
@@ -138,4 +138,48 @@ test('autoNames 關掉時只換指定的姓名', async () => {
   const doc = await partText(bytes, 'word/document.xml');
   assert.ok(!doc.includes(FAKE.parent));
   assert.ok(doc.includes(FAKE.student));
+});
+
+test('稱謂：「王老師」整串遮蔽，其他段落的「老師」「林先生」不受影響', async () => {
+  const { bytes, report } = await deidentify(await buildFakeDocx());
+  const doc = new DOMParser().parseFromString(await partText(bytes, 'word/document.xml'), 'text/xml');
+  const paras = Array.from(doc.getElementsByTagNameNS(W_NS, 'p')).map((p) => p.textContent);
+  assert.ok(paras.includes('導師：〇老師'), paras.join('|'));
+  assert.ok(paras.includes('老師會在課堂提醒，林先生同意。'), '一般的「老師」被換掉了');
+  assert.deepEqual(report.residual, []);
+});
+
+test('代號模式也不會把一般的「老師」換成人物代號', async () => {
+  const { bytes } = await deidentify(await buildFakeDocx(), { nameStyle: 'code' });
+  const doc = new DOMParser().parseFromString(await partText(bytes, 'word/document.xml'), 'text/xml');
+  const paras = Array.from(doc.getElementsByTagNameNS(W_NS, 'p')).map((p) => p.textContent);
+  assert.ok(paras.includes('老師會在課堂提醒，林先生同意。'));
+});
+
+test('欄位碼裡的 email 被替換，重掃也會檢查', async () => {
+  const { bytes } = await deidentify(await buildFakeDocx());
+  const doc = await partText(bytes, 'word/document.xml');
+  assert.ok(!doc.includes(FAKE.email2), 'instrText');
+  assert.ok(!doc.includes(FAKE.email3), 'fldSimple');
+  // 沒換掉時重掃要抓得到
+  const { scan } = await import('../src/deid.js');
+  const leftover = await scan(await buildFakeDocx(), { patterns: ['email'] });
+  assert.ok(leftover.some((r) => r.rule === 'email' && r.part === 'word/document.xml'));
+  assert.ok(leftover.some((r) => r.part === 'word/_rels/document.xml.rels'), '連結的 mailto 要被重掃');
+});
+
+test('app.xml 的公司與 TitlesOfParts 被清空', async () => {
+  const { bytes } = await deidentify(await buildFakeDocx());
+  const app = await partText(bytes, 'docProps/app.xml');
+  assert.ok(!app.includes(FAKE.student));
+  assert.ok(!app.includes('虛構國小'));
+});
+
+test('odt 的 mimetype 是第一個檔而且不壓縮', async () => {
+  const { bytes } = await deidentify(await buildFakeOdt());
+  const view = new DataView(bytes.buffer, bytes.byteOffset);
+  assert.equal(view.getUint32(0, true), 0x04034b50, '第一個 local header');
+  assert.equal(view.getUint16(8, true), 0, '壓縮方式要是 STORE');
+  const nameLen = view.getUint16(26, true);
+  assert.equal(new TextDecoder().decode(bytes.subarray(30, 30 + nameLen)), 'mimetype');
 });

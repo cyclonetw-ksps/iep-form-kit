@@ -51,7 +51,21 @@ export function maskName(name) {
 
 // 表單常見的欄位用詞，結尾是這些的不會是姓名
 const FORM_WORD = /(地址|評量|標準|成效|方式|日期|時間|項目|內容|說明|結果|名稱|類別|職稱|教師|人員|班級|電話|狀況|能力|需求|策略|目標|領域|科目|課程|服務|情形|紀錄|記錄|備註|簽名|單位|期間|表現|資料|支持|決定|代碼|勾選|姓名|性別|年級)$/;
+// 稱謂結尾（王老師、林先生）：整串照樣遮蔽，但不另外拆出「名字」規則，以免全文的「老師」被換掉
+export const TITLE = /(老師|先生|小姐|女士|同學|媽媽|爸爸|阿姨|叔叔|阿嬤|阿公|主任|組長|校長|醫師|治療師)$/;
+const titled = (s) => TITLE.test(s) && s.replace(TITLE, '').length >= 1;
 const isName = (s) => NAME_RE.test(s) && !NOT_NAMES.has(s) && !FORM_WORD.test(s) && !/[年月日班□○■●]/.test(s);
+/** 三字姓名的名字部分可不可以單獨替換。 */
+const givenOf = (name) => {
+  if (name.length !== 3 || titled(name)) return null;
+  const given = name.slice(1);
+  if (NOT_NAMES.has(given) || TITLE.test(given) || FORM_WORD.test(given)) return null;
+  return given;
+};
+const maskTitled = (s) => {
+  const title = s.match(TITLE)[0];
+  return `${'〇'.repeat(Math.max(1, s.length - title.length))}${title}`;
+};
 /** 整欄往下都是姓名的欄標題。 */
 const COLUMN_NAME_LABELS = /^(姓名|學生姓名|家長姓名|教師姓名|成員姓名)$/;
 
@@ -79,6 +93,9 @@ function docxParagraphs(doc) {
         walk(c, nodes);
       } else if (c.namespaceURI === W_NS && (c.localName === 't' || c.localName === 'delText')) {
         if (current && c.firstChild?.nodeType === 3) current.push(c.firstChild);
+      } else if (c.namespaceURI === W_NS && (c.localName === 'instrText' || c.localName === 'delInstrText')) {
+        // 欄位碼（例：HYPERLINK "mailto:…"）各自一段，不和看得到的文字接在一起
+        if (c.firstChild?.nodeType === 3) out.push([c.firstChild]);
       } else walk(c, current);
     }
   };
@@ -211,16 +228,18 @@ export function buildRules({ names = [], terms = [], values = [], patterns, name
     add('term', t.from, t.to, 0);
     mapping.push(t);
     // 自填的三字姓名，只寫名字的地方也一起換
-    if (givenNames && t.from.length === 3 && isName(t.from)) add('term', t.from.slice(1), isName(t.to) ? `〇${t.to.at(-1)}` : t.to, 0);
+    const given = isName(t.from) ? givenOf(t.from) : null;
+    if (givenNames && given) add('term', given, isName(t.to) && !titled(t.to) ? `〇${t.to.at(-1)}` : t.to, 0);
   }
   let code = 0;
   for (const name of [...names].sort((a, b) => b.length - a.length)) {
     if (rules.some((r) => r.from === name)) continue;
-    const to = nameStyle === 'code' ? `人物${String.fromCharCode(65 + (code++ % 26))}` : maskName(name);
+    const to = nameStyle === 'code' ? `人物${String.fromCharCode(65 + (code++ % 26))}` : titled(name) ? maskTitled(name) : maskName(name);
     add('name', name, to, 1);
     mapping.push({ from: name, to });
     // 三個字的姓名，敘述裡常只寫名字（例：小明今天…）
-    if (givenNames && name.length === 3) add('name', name.slice(1), nameStyle === 'code' ? to : `〇${name.at(-1)}`, 2);
+    const given = givenOf(name);
+    if (givenNames && given) add('name', given, nameStyle === 'code' ? to : `〇${name.at(-1)}`, 2);
   }
   for (const v of values) add('value', v, '（已遮蔽）', 1);
   for (const key of patterns ?? Object.keys(PATTERNS)) {
@@ -323,6 +342,29 @@ function clearElements(doc, list) {
   return n;
 }
 
+/** 欄位碼放在屬性裡的（w:fldSimple w:instr），一樣依規則替換。 */
+function rewriteInstrAttrs(doc, rules, tally) {
+  for (const el of Array.from(doc.getElementsByTagNameNS(W_NS, 'fldSimple'))) {
+    const v = el.getAttributeNS(W_NS, 'instr');
+    if (!v) continue;
+    const fake = { data: v };
+    rewriteParagraph([fake], rules, tally);
+    if (fake.data !== v) el.setAttributeNS(W_NS, 'w:instr', fake.data);
+  }
+}
+
+/** 會帶人名或聯絡方式的屬性值（重掃用）。 */
+const SENSITIVE_ATTRS = new Set(['author', 'initials', 'userId', 'providerId', 'instr', 'Target']);
+function attrTexts(doc) {
+  const out = [];
+  const walk = (el) => {
+    for (const a of Array.from(el.attributes ?? [])) if (SENSITIVE_ATTRS.has(a.localName) && a.value) out.push(a.value);
+    for (let c = el.firstChild; c; c = c.nextSibling) if (c.nodeType === 1) walk(c);
+  };
+  walk(doc.documentElement);
+  return out;
+}
+
 /** w:author／w:initials（修訂、註解的作者）改成通用值。 */
 function scrubAuthors(doc) {
   let n = 0;
@@ -409,6 +451,7 @@ export async function deidentify(bytes, options = {}) {
       rewriteParagraph(nodes, otherRules, tally);
     }
     if (kind === 'docx') {
+      rewriteInstrAttrs(doc, rules, tally);
       if (scrubAuthors(doc)) tally('author');
       if (doc.getElementsByTagNameNS(W_NS, 'del').length || doc.getElementsByTagNameNS(W_NS, 'ins').length) warn('tracked-changes');
       if (/^word\/comments\.xml$/.test(part) && doc.getElementsByTagNameNS(W_NS, 'comment').length) warn('comments');
@@ -432,6 +475,15 @@ export async function deidentify(bytes, options = {}) {
     if (app) {
       const doc = parse(app);
       report.metadataCleared += clearElements(doc, [[EP, 'Company'], [EP, 'Manager']]);
+      // TitlesOfParts 常帶文件標題（可能含姓名）
+      for (const t of Array.from(doc.getElementsByTagNameNS(EP, 'TitlesOfParts'))) {
+        for (const el of Array.from(t.getElementsByTagName('*'))) {
+          if (el.childNodes.length === 1 && el.firstChild.nodeType === 3 && el.firstChild.data) {
+            el.firstChild.data = '';
+            report.metadataCleared += 1;
+          }
+        }
+      }
       zip.file('docProps/app.xml', keepDecl(app, serialize(doc)));
     }
     const people = await readText(zip, 'word/people.xml');
@@ -478,7 +530,12 @@ export async function deidentify(bytes, options = {}) {
   const images = Object.keys(zip.files).filter((n) => /^(word\/media|Pictures)\//.test(n) && !zip.files[n].dir).length;
   if (images) warn(`images:${images}`);
 
-  const out = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', mimeType: kind === 'odt' ? 'application/vnd.oasis.opendocument.text' : undefined });
+  if (kind === 'odt') {
+    // ODF 規定 mimetype 是第一個檔且不壓縮；重新放入時 JSZip 保留原本的順序
+    const mime = (await readText(zip, 'mimetype')) ?? 'application/vnd.oasis.opendocument.text';
+    zip.file('mimetype', mime, { compression: 'STORE' });
+  }
+  const out = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
   report.residual = await scan(out, { names: [...names], terms: options.terms, values, patterns: options.patterns, givenNames: options.givenNames !== false });
   return { bytes: out, report };
 }
@@ -487,18 +544,20 @@ export async function deidentify(bytes, options = {}) {
 export async function scan(bytes, { names = [], terms, values = [], patterns, givenNames = true } = {}) {
   const { zip, kind } = await loadZip(bytes);
   const checks = [
-    ...parseTerms(terms).flatMap((t) => [
-      { key: 'term', re: new RegExp(escapeRe(t.from), 'g') },
-      ...(givenNames && t.from.length === 3 && isName(t.from) ? [{ key: 'term', re: new RegExp(escapeRe(t.from.slice(1)), 'g') }] : []),
-    ]),
+    ...parseTerms(terms).flatMap((t) => {
+      const given = givenNames && isName(t.from) ? givenOf(t.from) : null;
+      return [{ key: 'term', re: new RegExp(escapeRe(t.from), 'g') }, ...(given ? [{ key: 'term', re: new RegExp(escapeRe(given), 'g') }] : [])];
+    }),
     ...names.map((n) => ({ key: 'name', re: new RegExp(escapeRe(n), 'g') })),
-    ...(givenNames ? names.filter((n) => n.length === 3).map((n) => ({ key: 'name', re: new RegExp(escapeRe(n.slice(1)), 'g') })) : []),
+    ...(givenNames ? names.map(givenOf).filter(Boolean).map((g) => ({ key: 'name', re: new RegExp(escapeRe(g), 'g') })) : []),
     ...values.map((v) => ({ key: 'value', re: new RegExp(escapeRe(v), 'g') })),
     ...(patterns ?? Object.keys(PATTERNS)).map((k) => ({ key: k, re: new RegExp(PATTERNS[k].re.source, 'g') })),
   ];
   const residual = [];
   const { text, loose } = partsOf(zip, kind);
-  const metaParts = kind === 'docx' ? ['docProps/core.xml', 'docProps/app.xml'] : ['meta.xml'];
+  const metaParts = kind === 'docx'
+    ? ['docProps/core.xml', 'docProps/app.xml', 'word/people.xml', ...Object.keys(zip.files).filter((n) => /^word\/_rels\/.+\.rels$/.test(n))]
+    : ['meta.xml'];
   for (const part of [...text, ...loose, ...metaParts]) {
     const xml = await readText(zip, part);
     if (xml == null) continue;
@@ -506,6 +565,7 @@ export async function scan(bytes, { names = [], terms, values = [], patterns, gi
     const texts = text.includes(part)
       ? (kind === 'docx' ? docxParagraphs(doc) : odtParagraphs(doc)).map((nodes) => nodes.map((n) => n.data).join(''))
       : [doc.documentElement.textContent];
+    if (kind === 'docx') texts.push(...attrTexts(doc));
     for (const t of texts) {
       for (const c of checks) {
         c.re.lastIndex = 0;

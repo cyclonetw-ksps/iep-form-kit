@@ -19,6 +19,9 @@ export const FAKE = {
   email: 'fake.parent@example.com',
   address: '南投縣埔里鎮中正路100號',
   birthday: '105年3月2日',
+  homeroom: '王老師',
+  email2: 'field.code@example.com',
+  email3: 'simple.field@example.com',
 };
 
 export async function buildFakeDocx() {
@@ -40,6 +43,17 @@ export async function buildFakeDocx() {
       <w:tr>${cell(para(run('生日')))}${cell(para(run(f.birthday.replace(/(\d+)/g, ' $1 '))))}${cell(para(run('')))}</w:tr>
     </w:tbl>`,
     para(run('會議紀錄：'), run(`${f.teacher}老師說明學習狀況。`)),
+    para(run(`導師：${f.homeroom}`)),
+    para(run('老師會在課堂提醒，林先生同意。')),
+    // 欄位碼裡的 email（HYPERLINK 欄位）
+    para(
+      '<w:r><w:fldChar w:fldCharType="begin"/></w:r>',
+      `<w:r><w:instrText xml:space="preserve"> HYPERLINK "mailto:${f.email2}" </w:instrText></w:r>`,
+      '<w:r><w:fldChar w:fldCharType="separate"/></w:r>',
+      run('寄信給家長'),
+      '<w:r><w:fldChar w:fldCharType="end"/></w:r>',
+    ),
+    `<w:p><w:fldSimple w:instr=" HYPERLINK &quot;mailto:${f.email3}&quot; ">${run('寄信')}</w:fldSimple></w:p>`,
     '<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>',
   ].join('');
 
@@ -47,12 +61,12 @@ export async function buildFakeDocx() {
   zip.file(
     '[Content_Types].xml',
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`,
   );
   zip.file(
     '_rels/.rels',
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`,
   );
   zip.file(
     'word/_rels/document.xml.rels',
@@ -68,6 +82,10 @@ export async function buildFakeDocx() {
   zip.file(
     'docProps/core.xml',
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${f.student} IEP</dc:title><dc:creator>${f.teacher}</dc:creator><cp:lastModifiedBy>${f.teacher}</cp:lastModifiedBy></cp:coreProperties>`,
+  );
+  zip.file(
+    'docProps/app.xml',
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Company>虛構國小</Company><TitlesOfParts><vt:vector size="1" baseType="lpstr"><vt:lpstr>${f.student} IEP</vt:lpstr></vt:vector></TitlesOfParts></Properties>`,
   );
   return zip.generateAsync({ type: 'uint8array' });
 }
