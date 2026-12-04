@@ -12,7 +12,7 @@ import { bodyTables, tableGrid, cellAt } from '../src/grid.js';
 import { check } from '../src/text.js';
 import { listProfileOptions } from '../src/options.js';
 import { buildGoalPrompt, buildProfilePrompt, parseAiJson, toGoalTables } from '../src/prompt.js';
-import { lintFillData, parseSpan } from '../src/lint.js';
+import { lintFillData, parseSpan, parseDate } from '../src/lint.js';
 import { buildDraftDocx } from '../src/draft.js';
 import { fillDocx, detectDocx } from '../src/index.js';
 import { readFixture, sampleData } from './helpers.js';
@@ -174,4 +174,19 @@ test('命令列 lint：有 error 時結束碼 1', () => {
   writeFileSync(good, JSON.stringify(sampleData()));
   assert.equal(spawnSync(process.execPath, [root('bin/iep-form.mjs'), 'lint', good, '--codes', 'nantou-115']).status, 0);
   assert.equal(spawnSync(process.execPath, [root('bin/iep-form.mjs'), 'lint', good, '--codes', '../x']).status, 2);
+});
+
+test('檢查器：學年目標序號只看開頭數字，西元日期不會被截成民國年', () => {
+  const issues = lintFillData(data([goal({ annual: '1、2' }), goal({ dates: ['2026/10/05'] })]), { codes });
+  assert.ok(!rulesOf(issues).includes('error:annual-ref'));
+  assert.equal(parseDate('2026/10/05'), null);
+  assert.equal(parseDate('115/10/05'), 1151005);
+});
+
+test('內容稿會去掉 XML 不允許的控制字元', async () => {
+  const d = sampleData();
+  d.goalTables[0].semesterGoals[0].goal = '能認讀\u000b生字\u0001。';
+  const xml = await (await JSZip.loadAsync(await buildDraftDocx(d))).file('word/document.xml').async('string');
+  assert.match(xml, /能認讀生字。/);
+  await loadDocx(await buildDraftDocx(d));
 });

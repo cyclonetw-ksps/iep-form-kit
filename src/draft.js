@@ -1,7 +1,8 @@
 // 內容稿：沒有 Word 空白表（例如只有 PDF）時，產出一份新的 docx，依序列出目標與現況，讓老師複製到自己的表上。
 import JSZip from 'jszip';
 
-const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// 先去掉 XML 不允許的控制字元（從 PDF 或 AI 貼來的文字可能夾帶），否則 Word 會說檔案損壞
+const esc = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const FONT = '<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="標楷體" w:cs="Times New Roman"/>';
 
 function run(text, { bold = false, size = 24 } = {}) {

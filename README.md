@@ -48,6 +48,21 @@ node bin/iep-form.mjs fill 空白表.docx --data 資料.json --out 輸出.docx -
 node bin/iep-form.mjs lint 資料.json --codes nantou-115   # 有 error 時結束碼 1
 ```
 
+## 給 agent 用（Claude Code、Codex 等）
+
+`skills/iep-form/SKILL.md` 是 agent 的工作流程：先去識別化、讀規則、偵測欄位與選項、擬資料、檢查到沒有 error，再填表或產內容稿。命令列可以從 Releases 下載單一檔案 `iep-form.mjs`（依賴與資料包都在裡面，需要 Node 22 以上），或在 repo 裡用 `node bin/iep-form.mjs`。
+
+```sh
+node iep-form.mjs deid 學生資料.docx --out-dir 去識別   # 重掃有殘留時結束碼 1
+node iep-form.mjs rules --codes nantou-115              # 規則與評量代碼
+node iep-form.mjs options 空白表.docx                    # 現況欄可勾選的選項
+node iep-form.mjs lint 資料.json --codes nantou-115
+node iep-form.mjs fill 空白表.docx --data 資料.json --out 輸出.docx --report 報告.json
+node iep-form.mjs draft 資料.json --out 內容稿.docx --codes nantou-115
+```
+
+`deid` 只印替換數量與殘留位置，不印對照表，避免原始姓名出現在 agent 的對話紀錄裡。
+
 ## 去識別化工具（離線單一網頁）
 
 `pnpm build` 會產出 `dist/deid.html`，也可以到 GitHub Releases 直接下載。用法：
