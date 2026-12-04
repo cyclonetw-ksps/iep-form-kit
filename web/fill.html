@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>IEP 目標填表工具（各縣市空白表就地填寫）</title>
+<style>
+  :root { --ink:#1f2933; --muted:#52606d; --line:#cbd2d9; --bg:#f7f8fa; --card:#fff; --accent:#0b6e4f; --accent-ink:#fff; --warn:#8a4b00; --warn-bg:#fff4e0; --bad:#b42318; --bad-bg:#fdecea; --focus:#1d4ed8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:17px/1.7 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width: 920px; margin: 0 auto; padding: 24px 20px 64px; }
+  h1 { font-size:1.6rem; margin:0 0 4px; }
+  h2 { font-size:1.15rem; margin:0 0 12px; }
+  h3 { font-size:1rem; margin:16px 0 8px; }
+  .lead { color:var(--muted); margin:0 0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin:0 0 16px; }
+  .step { display:inline-block; min-width:1.8em; height:1.8em; line-height:1.8em; text-align:center; border-radius:50%; background:var(--accent); color:var(--accent-ink); font-weight:700; margin-right:8px; font-size:.9rem; }
+  button, .btn { white-space:nowrap; font:inherit; padding:7px 16px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:var(--accent-ink); cursor:pointer; }
+  button.secondary, .btn.secondary { background:#fff; color:var(--accent); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  :focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
+  #pick-blank:focus-visible + label, #pick-data:focus-visible + label { outline:3px solid var(--focus); outline-offset:2px; }
+  label.field { display:block; font-weight:600; margin:10px 0 2px; }
+  input[type=text], select, textarea { width:100%; font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  textarea { min-height:90px; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 4px 16px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:10px 0; }
+  .hint { color:var(--muted); font-size:.92rem; }
+  .msg { border-radius:8px; padding:8px 12px; margin:6px 0; }
+  .msg.warn { background:var(--warn-bg); color:var(--warn); }
+  .msg.error { background:var(--bad-bg); color:var(--bad); }
+  .msg.ok { background:#eaf6ef; color:var(--accent); }
+  details { margin:8px 0; }
+  summary { cursor:pointer; font-weight:600; }
+  table { width:100%; border-collapse:collapse; font-size:.92rem; }
+  th, td { text-align:left; padding:6px; border-bottom:1px solid #eef0f2; vertical-align:top; }
+  th { white-space:nowrap; }
+  .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  .periods td input { min-width: 90px; }
+  footer { color:var(--muted); font-size:.85rem; margin-top:28px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>IEP 目標填表工具</h1>
+  <p class="lead">上傳你們縣市的 IEP 空白 Word 表，工具會找出「學年／學期目標表」與「學生現況」欄位，把內容填進原本的格子，表格與版面不變。目標可以請你慣用的 AI 草擬：這裡產生提示詞，你貼到 AI，再把回覆貼回來檢查。檔案只在這台電腦處理，這個網頁不能連網。</p>
+
+  <section class="card" aria-labelledby="h1-blank">
+    <h2 id="h1-blank"><span class="step">1</span>上傳空白表</h2>
+    <input id="pick-blank" class="sr-only" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+    <label for="pick-blank" class="btn">選擇空白表（.docx）</label>
+    <p class="hint">舊版 .doc 請先在 Word「另存新檔 → Word 文件 (*.docx)」。只有 PDF 的話，可以直接跳到第 2 步，最後下載「內容稿」再自行貼到表上。</p>
+    <div id="detect" aria-live="polite"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h2-basic">
+    <h2 id="h2-basic"><span class="step">2</span>基本資料（只寫進檔案，不放進提示詞）</h2>
+    <div class="grid">
+      <div><label class="field" for="f-year">學年度</label><input type="text" id="f-year" value="115" inputmode="numeric"></div>
+      <div><label class="field" for="f-sem">學期</label><select id="f-sem"><option>一</option><option>二</option></select></div>
+      <div><label class="field" for="f-student">學生（姓名或代號）</label><input type="text" id="f-student" autocomplete="off"></div>
+      <div><label class="field" for="f-class">班級</label><input type="text" id="f-class" autocomplete="off"></div>
+      <div><label class="field" for="f-code">提示詞裡的學生代號</label><input type="text" id="f-code" value="A生"></div>
+      <div><label class="field" for="f-codes">評量代碼表</label><select id="f-codes"></select></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h3-goals">
+    <h2 id="h3-goals"><span class="step">3</span>學年／學期目標（一次一個領域）</h2>
+    <div class="grid">
+      <div><label class="field" for="g-domain">領域</label><input type="text" id="g-domain" placeholder="例：語文（國語文）"></div>
+      <div><label class="field" for="g-teacher">教學者</label><input type="text" id="g-teacher" autocomplete="off"></div>
+      <div><label class="field" for="g-grade">就讀年級</label><input type="text" id="g-grade" placeholder="例：國小三年級"></div>
+      <div><label class="field" for="g-level">實際教材程度</label><input type="text" id="g-level" placeholder="例：一年級"></div>
+      <div><label class="field" for="g-materials">教材版本</label><input type="text" id="g-materials" placeholder="例：康軒三上（改編）"></div>
+    </div>
+    <h3>評量區間</h3>
+    <table class="periods">
+      <thead><tr><th scope="col">區間</th><th scope="col">開始</th><th scope="col">結束</th><th scope="col">涵蓋單元</th></tr></thead>
+      <tbody id="periods"></tbody>
+    </table>
+    <div class="row"><button type="button" class="secondary" id="add-period">加一個區間</button></div>
+    <label class="field" for="g-units">本學期單元與重點</label>
+    <textarea id="g-units" placeholder="可以直接貼課程計畫的週次與單元"></textarea>
+    <div class="grid">
+      <div><label class="field" for="g-strengths">優勢</label><textarea id="g-strengths"></textarea></div>
+      <div><label class="field" for="g-weak">弱勢</label><textarea id="g-weak"></textarea></div>
+      <div><label class="field" for="g-needs">需求與支持</label><textarea id="g-needs"></textarea></div>
+    </div>
+    <div class="grid">
+      <div><label class="field" for="g-special">特殊需求領域</label><input type="text" id="g-special" placeholder="例：學習策略"></div>
+      <div><label class="field" for="g-special-mode">方式</label><select id="g-special-mode"><option>融入</option><option>獨立</option></select></div>
+      <div><label class="field" for="g-special-notes">特需重點</label><input type="text" id="g-special-notes" placeholder="例：畫重點、找關鍵句"></div>
+    </div>
+    <p class="msg warn">請不要在上面的欄位寫學生姓名、學校、地址等可辨識資料：這些內容會進到提示詞。</p>
+    <div class="row">
+      <button type="button" id="copy-goal-prompt">複製提示詞</button>
+      <span class="hint" id="copy-goal-status" role="status"></span>
+    </div>
+    <details><summary>看提示詞內容</summary><textarea id="goal-prompt" readonly style="min-height:220px"></textarea></details>
+    <label class="field" for="goal-reply">把 AI 的回覆整段貼在這裡</label>
+    <textarea id="goal-reply" placeholder="貼上後按「加入」"></textarea>
+    <div class="row"><button type="button" id="add-goals">加入這個領域</button></div>
+    <div id="goal-list" aria-live="polite"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h4-profile">
+    <h2 id="h4-profile"><span class="step">4</span>學生現況（可略過）</h2>
+    <p class="hint" id="profile-hint">上傳空白表後，這裡會列出表上的現況項目。只寫有觀察的項目即可。</p>
+    <label class="field" for="p-general">整體觀察</label>
+    <textarea id="p-general"></textarea>
+    <div id="profile-items"></div>
+    <div class="row">
+      <button type="button" id="copy-profile-prompt" disabled>複製現況提示詞</button>
+      <span class="hint" id="copy-profile-status" role="status"></span>
+    </div>
+    <label class="field" for="profile-reply">把 AI 的回覆整段貼在這裡</label>
+    <textarea id="profile-reply"></textarea>
+    <div class="row"><button type="button" id="add-profile">套用現況</button></div>
+    <div id="profile-result" aria-live="polite"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h5-out">
+    <h2 id="h5-out"><span class="step">5</span>產生檔案</h2>
+    <div class="row">
+      <button type="button" id="make-docx" disabled>填進空白表並下載</button>
+      <button type="button" class="secondary" id="make-draft">下載內容稿（沒有空白表時）</button>
+      <button type="button" class="secondary" id="save-json">存成資料檔（JSON）</button>
+      <input id="pick-data" class="sr-only" type="file" accept=".json,application/json">
+      <label for="pick-data" class="btn secondary">讀入資料檔</label>
+    </div>
+    <div id="out" aria-live="polite"></div>
+  </section>
+
+  <footer>
+    <p>規則來源：特殊教育法 §31、施行細則 §10；目標寫法與評量原則整理自南投縣 115 學年度 IEP 檢核說明會。各縣市格式、時程與檢核方式仍以當地主管機關公告為準。AI 產生的內容一定要由老師確認後才能使用。</p>
+    <p>原始碼：iep-form-kit（GitHub cyclonetw-ksps）。</p>
+  </footer>
+</main>
+<script>/*APP*/</script>
+</body>
+</html>
