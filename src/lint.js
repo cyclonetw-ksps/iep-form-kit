@@ -60,7 +60,7 @@ export function lintFillData(data, { codes } = {}) {
       const text = String(g.goal ?? '');
       if (!text.trim()) push('error', where, 'empty', '目標文字是空的。');
       if (/並能|且能|以及|並且能/.test(text)) push('warn', where, 'single-outcome', '一個目標只寫一個行為，「並能／且能／以及」後面的行為請拆成另一條。');
-      if (/\d+\s*[%％]|百分之|正確率|答對率|[一二三四五六七八九]\s*成(?![為功績長語員立就熟不])|連續\s*[一二三四五六七八九十\d]+\s*次|[一二三四五六七八九十\d]+\s*次中/.test(text))
+      if (/\d+\s*[%％]|百分之|正確率|答對率|(?:[一二兩三四五六七八九十]|\d+)\s*成(?![為功績長語員立就熟不果因分效])|連續\s*[一二三四五六七八九十\d]+\s*次|[一二三四五六七八九十\d]+\s*次中/.test(text))
         push('warn', where, 'no-criterion-in-text', '正確率、百分比或次數不要寫在目標句，放在評量標準欄。');
       if (/^(培養|增進|提升|加強|建立|發展)/.test(text)) push('warn', where, 'learner-subject', '以學生為主語，寫學生「能做到什麼」。');
 
