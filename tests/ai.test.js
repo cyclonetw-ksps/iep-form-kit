@@ -118,3 +118,15 @@ test('三家都有預設與便宜模型', () => {
   for (const p of Object.values(PROVIDERS)) assert.ok(p.model && p.cheap && p.maxTokens >= 16000);
   assert.equal(toBase64(new TextEncoder().encode('ab')), 'YWI=');
 });
+
+test('SSE：CRLF 換行、CRLF 被切在兩塊之間，事件不會被拆開', async () => {
+  const { readSse } = await import('../src/ai.js');
+  const text = 'event: content_block_delta\r\ndata: {"a":1}\r\n\r\nevent: message_stop\r\ndata: {"b":2}\r\n\r\n';
+  for (let cut = 1; cut < text.length; cut += 1) {
+    const bytes = new TextEncoder().encode(text);
+    const stream = new ReadableStream({ start(c) { c.enqueue(bytes.slice(0, cut)); c.enqueue(bytes.slice(cut)); c.close(); } });
+    const got = [];
+    await readSse(stream, (e) => got.push(e));
+    assert.deepEqual(got, [{ event: 'content_block_delta', data: '{"a":1}' }, { event: 'message_stop', data: '{"b":2}' }], `切在 ${cut}`);
+  }
+});

@@ -120,23 +120,29 @@ export async function readSse(body, onEvent) {
   const flush = (chunk) => {
     let event = 'message';
     const data = [];
-    for (const line of chunk.split('\n')) {
+    for (const line of chunk.split(/\r\n|\r|\n/)) {
       if (line.startsWith('event:')) event = line.slice(6).trim();
       else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
     }
     if (data.length) onEvent({ event, data: data.join('\n') });
   };
+  // 事件以空行分隔；換行可能是 CRLF、LF 或 CR，而且可能被切在兩塊之間，所以在整個緩衝區上找
+  const SEP = /(?:\r\n|\r(?!\n|$)|\n){2}/;
+  const drain = () => {
+    let m;
+    while ((m = SEP.exec(buf))) {
+      flush(buf.slice(0, m.index));
+      buf = buf.slice(m.index + m[0].length);
+    }
+  };
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
-    buf += decoder.decode(value, { stream: true }).replace(/\r\n?/g, '\n');
-    let k;
-    while ((k = buf.indexOf('\n\n')) >= 0) {
-      flush(buf.slice(0, k));
-      buf = buf.slice(k + 2);
-    }
+    buf += decoder.decode(value, { stream: true });
+    drain();
   }
   buf += decoder.decode();
+  drain();
   if (buf.trim()) flush(buf);
 }
 
@@ -196,7 +202,7 @@ export function friendlyError(provider, status, body) {
   if (provider === 'anthropic' && /CORS requests are not allowed/i.test(raw)) return '這個 Claude 組織不允許從網頁直接呼叫（例如開了零資料保留）。請改用「複製提示詞」，或換另一個金鑰。';
   if (status === 401 || /API_KEY_INVALID|invalid_api_key|authentication_error/i.test(code)) return '金鑰不對或已失效，請重新複製金鑰。';
   if (status === 402 || /billing/i.test(code)) return '這個帳號沒有餘額，請先儲值。';
-  if (status === 403) return '金鑰沒有權限（可能已被停用或外洩後被封鎖），請建立新的金鑰。';
+  if (status === 403) return '金鑰沒有權限使用這個服務或模型（可能是地區限制、模型權限不足，或金鑰已被停用），請確認後再試，或建立新的金鑰。';
   if (status === 404) return '找不到這個模型名稱，請檢查「模型」欄。';
   if (status === 429 || /RESOURCE_EXHAUSTED|insufficient_quota|rate_limit/i.test(code))
     return /insufficient_quota/i.test(code) ? '額度用完了，請到帳號頁面儲值或換金鑰。' : '用量達到上限（免費方案常見），請等一兩分鐘再試，或換付費金鑰。';

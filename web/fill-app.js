@@ -181,8 +181,9 @@ async function addMaterials(files) {
       else if (/\.(txt|md)$/.test(lower)) m.text = await f.text();
       else {
         m.attach = true;
-        m.mime = /\.pdf$/.test(lower) ? 'application/pdf' : /\.png$/.test(lower) ? 'image/png' : /\.webp$/.test(lower) ? 'image/webp' : 'image/jpeg';
-        m.bytes = new Uint8Array(await f.arrayBuffer());
+        // 只有 PDF 與常見圖片能直接附給 AI；其他格式（例如 .pptx）只能請老師自己附在對話裡
+        m.mime = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' }[lower.split('.').pop()] ?? '';
+        if (m.mime) m.bytes = new Uint8Array(await f.arrayBuffer());
       }
     } catch (e) {
       m.error = e.message;
@@ -199,7 +200,7 @@ function renderMaterials() {
         'li',
         {},
         el('div', { class: 'name' }, m.name),
-        m.error ? msg('error', m.error) : m.attach ? msg('warn', `${(m.bytes.length / 1048576).toFixed(1)} MB。貼到 AI 對話時請附在同一則；用金鑰直接產生時網頁會自動附上。`) : msg('ok', `已讀入 ${m.text.length} 字，會放進提示詞。`),
+        m.error ? msg('error', m.error) : m.attach ? msg('warn', m.bytes ? `${(m.bytes.length / 1048576).toFixed(1)} MB。貼到 AI 對話時請附在同一則；用金鑰直接產生時網頁會自動附上。` : '這個格式網頁讀不了，也不能自動附給 AI：請轉成 PDF，或貼到 AI 對話時自己附上。') : msg('ok', `已讀入 ${m.text.length} 字，會放進提示詞。`),
         el('div', { class: 'row' }, el('button', { type: 'button', class: 'secondary icon-btn', onclick: () => { state.materials.splice(i, 1); renderMaterials(); } }, '移除')),
       ),
     ),
@@ -328,11 +329,12 @@ function applyReply(data, box, extra = []) {
   state.goalTables = whole.goalTables;
   state.profile = whole.profile;
   state.checks = whole.checks;
+  state.rewriteNote = null;
   box.replaceChildren(
     msg('ok', `已讀入：${whole.goalTables.length} 個領域${whole.profile ? '、學生現況' : ''}。請到 5 檢查與修改。`),
     ...extra,
     previous
-      ? el('div', { class: 'row' }, el('span', { class: 'hint' }, '原本 5 裡的內容已被這次的結果取代。'), el('button', { type: 'button', class: 'secondary icon-btn', onclick: () => { Object.assign(state, previous); box.replaceChildren(msg('ok', '已還原成讀入前的內容。')); renderReview(); } }, '還原'))
+      ? el('div', { class: 'row' }, el('span', { class: 'hint' }, '原本 5 裡的內容已被這次的結果取代。'), el('button', { type: 'button', class: 'secondary icon-btn', onclick: () => { Object.assign(state, previous, { rewriteNote: null }); box.replaceChildren(msg('ok', '已還原成讀入前的內容。')); renderReview(); } }, '還原'))
       : '',
   );
   renderReview();
@@ -376,11 +378,12 @@ async function runWithKey() {
   }
   const attachments = attachmentsForAi();
   const domainJobs = (state.domains.length ? state.domains : [null]).map((d) => ({
+    kind: 'goals',
     label: d ? d.name : '目標（AI 判斷領域）',
     prompt: buildWholePrompt({ rules, codes: codes(), options: state.options, input: { ...input, domains: d ? [{ name: d.name, materials: d.materials.trim() }] : [] }, part: 'goals' }),
     attachments,
   }));
-  const jobs = [...domainJobs, { label: '學生現況', prompt: buildWholePrompt({ rules, codes: codes(), options: state.options, input, part: 'profile' }), attachments: [] }];
+  const jobs = [...domainJobs, { kind: 'profile', label: '學生現況', prompt: buildWholePrompt({ rules, codes: codes(), options: state.options, input, part: 'profile' }), attachments: [] }];
   const rows = jobs.map((j) => {
     const st = el('span', { class: 'st' }, '等待中');
     return { li: el('li', {}, j.label, st), st };
@@ -397,6 +400,8 @@ async function runWithKey() {
     st.textContent = '產生中…';
     try {
       const data = await callAi(job.prompt, { attachments: job.attachments, signal: running.signal, progress: (t) => { st.textContent = `產生中，${t}`; } });
+      if (job.kind === 'goals' && !(Array.isArray(data.goalTables) && data.goalTables.length)) throw new Error('AI 沒有回傳這個領域的目標。');
+      if (job.kind === 'profile' && !data.profile) throw new Error('AI 沒有回傳學生現況。');
       if (Array.isArray(data.goalTables)) merged.goalTables.push(...data.goalTables);
       if (data.profile) merged.profile = data.profile;
       if (Array.isArray(data.checks)) merged.checks.push(...data.checks.map((c) => (job.label === '學生現況' ? `（現況）${c}` : `（${job.label}）${c}`)));
@@ -569,9 +574,11 @@ function rewritePrompt(ti, request) {
   return buildWholePrompt({ rules, codes: codes(), options: state.options, input, part: 'goals', rewrite: { table: t, request } });
 }
 
-/** 用 AI 的回覆取代第 ti 個領域；領域名稱與教學者沿用原本的。 */
-function replaceDomain(ti, data) {
-  const old = state.goalTables[ti];
+/** 用 AI 的回覆取代 target 這個領域（用物件找位置，重寫期間被移除或換掉就不套用）；領域名稱與教學者沿用原本的。 */
+function replaceDomain(target, data) {
+  const ti = state.goalTables.indexOf(target);
+  if (ti < 0) throw new Error('這個領域在重寫期間被移除或換掉了，沒有套用。');
+  const old = target;
   const first = Array.isArray(data?.goalTables) ? data.goalTables[0] : null;
   if (!first) throw new Error('回覆裡沒有這個領域的目標。');
   const [table] = toWholeData({ goalTables: [{ ...first, domain: old.domain }] }, localInfo(), null).goalTables;
@@ -582,6 +589,7 @@ function replaceDomain(ti, data) {
 }
 
 async function rewriteDomain(ti, request, out, button) {
+  const target = state.goalTables[ti];
   const prompt = rewritePrompt(ti, request);
   const problems = promptProblems(prompt).filter(([level]) => level === 'error');
   if (problems.length) {
@@ -590,13 +598,15 @@ async function rewriteDomain(ti, request, out, button) {
   }
   if (keyReady()) {
     const st = el('span', { class: 'hint', role: 'status' }, '重寫中…');
-    out.replaceChildren(st);
+    const ctrl = new AbortController();
+    out.replaceChildren(el('div', { class: 'row' }, st, el('button', { type: 'button', class: 'secondary icon-btn', onclick: () => ctrl.abort() }, '停止')));
     button.disabled = true;
     try {
-      const data = await callAi(prompt, { attachments: attachmentsForAi(), progress: (t) => { st.textContent = `重寫中，${t}`; } });
-      replaceDomain(ti, data);
+      const data = await callAi(prompt, { attachments: attachmentsForAi(), signal: ctrl.signal, progress: (t) => { st.textContent = `重寫中，${t}`; } });
+      replaceDomain(target, data);
     } catch (e) {
-      out.replaceChildren(msg('error', e.message));
+      if (out.isConnected) out.replaceChildren(msg(e.name === 'AbortError' ? 'warn' : 'error', e.name === 'AbortError' ? '已停止重寫。' : e.message));
+      else $('review-summary').append(msg('error', `「${target.domain}」重寫沒有套用：${e.name === 'AbortError' ? '已停止' : e.message}`));
     } finally {
       button.disabled = false;
     }
@@ -613,7 +623,7 @@ async function rewriteDomain(ti, request, out, button) {
         return;
       }
       try {
-        replaceDomain(ti, r.data);
+        replaceDomain(target, r.data);
       } catch (e) {
         st.textContent = e.message;
       }
@@ -767,6 +777,7 @@ async function loadJson(file) {
     state.goalTables = data.goalTables ?? [];
     state.profile = data.profile ?? null;
     state.checks = data.checks ?? [];
+    state.rewriteNote = null;
     const f = data._form ?? {};
     for (const id of FORM_FIELDS) if (f[id] != null && $(id)) $(id).value = f[id];
     if (Array.isArray(f.domains)) state.domains = f.domains.map((d) => ({ name: d.name, teacher: d.teacher ?? '', materials: d.materials ?? '' }));
