@@ -36,3 +36,14 @@ test('部署用首頁與標頭：首頁連到兩個網頁與資料包，/v1 允�
   const headers = readFileSync(root('dist/_headers'), 'utf8');
   assert.match(headers, /\/v1\/\*\n {2}Access-Control-Allow-Origin: \*/);
 });
+
+test('兩個網頁都有回首頁連結，離線開檔時藏起來；填表頁有使用步驟', () => {
+  for (const page of ['deid.html', 'iep-fill.html']) {
+    const html = readFileSync(root(`dist/${page}`), 'utf8');
+    assert.match(html, /<a id="home-link" href="\.\/">回到首頁<\/a>/, page);
+    assert.match(html, /location\.protocol === 'file:'/, page);
+  }
+  const fill = readFileSync(root('dist/iep-fill.html'), 'utf8');
+  assert.match(fill, /<h2 id="h0-how">怎麼用<\/h2>/);
+  assert.match(fill, /複製提示詞[\s\S]*加入這個領域[\s\S]*填進空白表並下載/);
+});
