@@ -46,7 +46,7 @@ test('兩個網頁都有回首頁連結，離線開檔時藏起來；填表頁�
   const fill = readFileSync(root('dist/iep-fill.html'), 'utf8');
   assert.match(fill, /<h2 id="h0-how">怎麼用<\/h2>/);
   // 說明裡提到的按鈕名稱要和真的按鈕一致
-  for (const [id, label] of [['copy-goal-prompt', '複製提示詞'], ['add-goals', '加入這個領域'], ['make-docx', '填進空白表並下載']]) {
+  for (const [id, label] of [['copy-prompt', '複製提示詞'], ['read-reply', '讀入回覆'], ['make-docx', '填進空白表並下載']]) {
     assert.match(fill, new RegExp(`<button[^>]*id="${id}"[^>]*>${label}</button>`), id);
     assert.ok(fill.slice(fill.indexOf('h0-how'), fill.indexOf('h1-blank')).includes(`「${label}」`), label);
   }
