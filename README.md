@@ -94,3 +94,7 @@ IEP_PRIVATE_DIR=/path/to/private pnpm validate:private
 pnpm install
 pnpm test
 ```
+
+## 授權
+
+MIT，見 [LICENSE](LICENSE)。`fixtures/` 的南投縣 IEP 空白表是縣府公告的表格，只作測試用，不在 MIT 授權範圍內。

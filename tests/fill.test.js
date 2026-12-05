@@ -174,3 +174,31 @@ test('沒有指定的檔案部分（頁首、樣式）原封不動', async () =>
     assert.deepEqual(Buffer.from(y), Buffer.from(x), `${name} 被改`);
   }
 });
+
+test('現況表沒有需求評估欄時，回報清楚的原因', async () => {
+  const { loadDocx, saveDocx } = await import('../src/package.js');
+  const { detectFields } = await import('../src/detect.js');
+  const { bodyTables, tableGrid } = await import('../src/grid.js');
+  const { setCellText } = await import('../src/text.js');
+  // 把空白表 a 現況表的需求欄表頭改掉，模擬沒有需求欄的縣市表（例：南投普通班表）
+  const pkg = await loadDocx(readFixture('a'));
+  const det = detectFields(pkg.doc);
+  const grid = tableGrid(bodyTables(pkg.doc)[det.profile.items[0].description.table]);
+  let renamed = 0;
+  for (const row of grid.slice(0, 4)) {
+    for (const c of row.cells) {
+      const t = textOf(c.tc).replace(/\s+/g, '');
+      if (c.tc && t.length < 20 && /需求評估|支持策略/.test(t)) {
+        setCellText(c.tc, '備註');
+        renamed += 1;
+      }
+    }
+  }
+  assert.ok(renamed > 0, '沒找到需求欄表頭');
+  const bytes = await saveDocx(pkg);
+  const name = det.profile.items[0].name;
+  assert.equal(detectFields((await loadDocx(bytes)).doc).profile.items[0].needs, null);
+  const data = { schema: 'iep-form-kit/fill@1', profile: { items: { [name]: { needsCheck: ['任一選項'], needsText: '需要提示' } } } };
+  const { report } = await fillDocx(bytes, data, { partial: true });
+  assert.deepEqual(report.unmatched.map((u) => u.reason), ['這張表沒有需求評估欄', '這張表沒有需求評估欄']);
+});

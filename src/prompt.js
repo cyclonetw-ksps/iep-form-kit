@@ -101,6 +101,7 @@ export function buildProfilePrompt({ rules, options, input }) {
     lines.push(`  老師觀察：${obs || '（未提供，請不要勾選，也不要寫補充說明）'}`);
     if (item.description.length) lines.push(`  現況可勾選（check 只能從這裡選，原字照抄）：${item.description.join('｜')}`);
     if (item.needs.length) lines.push(`  需求評估可勾選（needsCheck 只能從這裡選，原字照抄）：${item.needs.join('｜')}`);
+    else lines.push('  這張表沒有需求評估的勾選項，不要寫 needsCheck。');
   }
   if (options?.strengths?.length) lines.push(`■ 優勢／弱勢可勾選（strengths、weaknesses 只能從這裡選）：${options.strengths.join('｜')}`);
   if (rules?.consistency?.length) {

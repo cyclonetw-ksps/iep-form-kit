@@ -45,7 +45,12 @@ function fillProfile(tables, detected, profile, out) {
       } else unmatched.push({ field: `profile.items.${name}.supplement`, reason: '找不到現況描述格' });
     }
     for (const spec of item.needsCheck ?? []) {
-      const r = needs ? check(needs, spec) : 'not-found';
+      if (!needs) {
+        // 有些縣市（例：南投普通班表）的現況表沒有需求評估欄
+        unmatched.push({ field: `profile.items.${name}.needsCheck`, value: spec, reason: '這張表沒有需求評估欄' });
+        continue;
+      }
+      const r = check(needs, spec);
       if (r === 'ok') filled.push(`profile.items.${name}.needsCheck:${spec}`);
       else unmatched.push({ field: `profile.items.${name}.needsCheck`, value: spec, reason: r === 'ambiguous' ? '選項出現不只一次' : '找不到這個選項' });
     }
@@ -53,7 +58,7 @@ function fillProfile(tables, detected, profile, out) {
       if (needs) {
         insertParagraphs(needs, item.needsText);
         filled.push(`profile.items.${name}.needsText`);
-      } else unmatched.push({ field: `profile.items.${name}.needsText`, reason: '找不到需求評估格' });
+      } else unmatched.push({ field: `profile.items.${name}.needsText`, reason: '這張表沒有需求評估欄' });
     }
   }
 

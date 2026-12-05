@@ -4,7 +4,7 @@
   "description": "把 IEP 內容就地填進各縣市空白 docx，以及離線去識別化 docx 的工具組",
   "type": "module",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "packageManager": "pnpm@11.10.0",
   "bin": {
     "iep-form": "./bin/iep-form.mjs"
