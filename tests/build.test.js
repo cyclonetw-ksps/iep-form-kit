@@ -28,3 +28,11 @@ test('資料包複製到 dist/v1', () => {
   assert.equal(rules.schema, 'iep-form-kit/rules@1');
   assert.equal(JSON.parse(readFileSync(root('dist/v1/codes/nantou-115.json'), 'utf8')).schema, 'iep-form-kit/codes@1');
 });
+
+test('部署用首頁與標頭：首頁連到兩個網頁與資料包，/v1 允許跨網域讀取', () => {
+  const html = readFileSync(root('dist/index.html'), 'utf8');
+  for (const href of ['iep-fill.html', 'deid.html', 'iep-form.mjs', 'v1/rules.json']) assert.ok(html.includes(`href="${href}"`), href);
+  assert.doesNotMatch(html, /<script/);
+  const headers = readFileSync(root('dist/_headers'), 'utf8');
+  assert.match(headers, /\/v1\/\*\n {2}Access-Control-Allow-Origin: \*/);
+});
