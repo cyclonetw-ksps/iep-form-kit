@@ -8,6 +8,7 @@ import { listProfileOptions } from '../src/options.js';
 import { deidentify } from '../src/deid.js';
 import { documentText } from '../src/textract.js';
 import { buildWholePrompt, parseWholeReply, toWholeData, openDepth, CONTINUE_PROMPT } from '../src/whole.js';
+import JSZip from 'jszip';
 import { lintFillData } from '../src/lint.js';
 import { fillDocx } from '../src/index.js';
 import { readFixture, sampleData } from './helpers.js';
@@ -85,6 +86,8 @@ test('讀回覆：完整、有圍欄、截斷、接續貼上', () => {
   // 接縫落在字串中間、中間多了換行
   const mid = full.indexOf('能算') + 1;
   assert.deepEqual(parseWholeReply(`${full.slice(0, mid)}\n${full.slice(mid)}`).data, JSON.parse(full));
+  // 前後說明文字裡有大括號
+  assert.deepEqual(parseWholeReply(`請把 {學生代號} 換掉。\n${full}\n以上，結尾 } 符號。`).data, JSON.parse(full));
   assert.equal(parseWholeReply('沒有 JSON').ok, false);
   assert.match(parseWholeReply('{"a": 1 "b": 2}').message, /JSON 格式有誤/);
   assert.match(CONTINUE_PROMPT, /不要重複/);
@@ -120,4 +123,22 @@ test('整份回覆整理後可以通過檢查並填進空白表', async () => {
   const { report } = await fillDocx(readFixture('a'), fill, { partial: true });
   assert.equal(report.unmatched.length, 0);
   assert.ok(report.filled.length > 10);
+});
+
+test('領域只接受名稱相同（忽略空白與全半形括號），對不到不借用別的教學者；現況項目是 null 也不會出錯', () => {
+  const ai = { goalTables: [{ domain: '語文(英語文)', annualGoals: [], semesterGoals: [] }, { domain: '英文', annualGoals: [], semesterGoals: [] }], profile: { items: { 學業能力: null } } };
+  const out = toWholeData(ai, { domains: [{ name: '語文（國語文）', teacher: 'T1' }, { name: '語文（英語文）', teacher: 'T2' }] }, { items: [{ name: '學業能力', description: [], needs: [] }], strengths: [] });
+  assert.equal(out.goalTables[0].domain, '語文（英語文）');
+  assert.equal(out.goalTables[0].teacher, 'T2');
+  assert.equal(out.goalTables[1].teacher, '');
+  assert.ok(out.checks.some((c) => c.includes('「英文」不是你勾選的領域')));
+  assert.ok(out.checks.some((c) => c.includes('語文（國語文）')));
+});
+
+test('ODT 追蹤修訂裡刪除的段落不抽進提示詞', async () => {
+  const zip = new JSZip();
+  zip.file('mimetype', 'application/vnd.oasis.opendocument.text');
+  zip.file('content.xml', `<?xml version="1.0"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text><text:tracked-changes><text:changed-region text:id="c1"><text:deletion><text:p>已刪除的舊句子</text:p></text:deletion></text:changed-region></text:tracked-changes><text:p>現在的內文</text:p></office:text></office:body></office:document-content>`);
+  const text = await documentText(await zip.generateAsync({ type: 'uint8array' }));
+  assert.equal(text, '現在的內文');
 });

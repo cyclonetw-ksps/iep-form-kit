@@ -121,20 +121,15 @@ export function buildWholePrompt({ rules, codes, options, input }) {
 /** 回覆被截斷時，請 AI 接著寫的提示。 */
 export const CONTINUE_PROMPT = '你上一則回覆在中途被截斷了。請從被截斷的那個字之後直接接著輸出，不要重複前面已經輸出的內容，不要加任何說明文字或 ``` 圍欄，一直寫到 JSON 結束。';
 
-/** 從第一個「{」開始，算到最後還有幾層沒有關（略過字串裡的括號）。 */
-export function openDepth(s) {
+/** 從第一個「{」開始掃描（略過字串裡的括號），回傳 { start, end, depth }：end 是深度回到 0 的位置，沒回到 0 時 depth > 0。 */
+export function jsonSpan(s, from = 0) {
   let depth = 0;
   let inStr = false;
   let esc = false;
-  let started = false;
-  for (const ch of s) {
-    if (!started) {
-      if (ch === '{') {
-        started = true;
-        depth = 1;
-      }
-      continue;
-    }
+  const start = s.indexOf('{', from);
+  if (start < 0) return { start: -1, end: -1, depth: -1 };
+  for (let k = start; k < s.length; k += 1) {
+    const ch = s[k];
     if (inStr) {
       if (esc) esc = false;
       else if (ch === '\\') esc = true;
@@ -143,10 +138,16 @@ export function openDepth(s) {
     }
     if (ch === '"') inStr = true;
     else if (ch === '{' || ch === '[') depth += 1;
-    else if (ch === '}' || ch === ']') depth -= 1;
+    else if (ch === '}' || ch === ']') {
+      depth -= 1;
+      if (depth === 0) return { start, end: k, depth: 0 };
+    }
   }
-  return started ? depth : -1;
+  return { start, end: -1, depth };
 }
+
+/** 相容舊名稱：最後還有幾層沒關。 */
+export const openDepth = (s) => jsonSpan(s).depth;
 
 /**
  * 讀 AI 的整份回覆。可以是一段，或原本的回覆後面接著貼上「接著寫」的內容。
@@ -157,23 +158,32 @@ export function parseWholeReply(text) {
   const joined = String(text ?? '')
     .replace(/```[a-zA-Z]*\s*/g, '')
     .trim();
-  const start = joined.indexOf('{');
-  if (start < 0) return { ok: false, truncated: false, message: '找不到 JSON。請確認貼上的是 AI 回覆的完整內容。' };
-  const depth = openDepth(joined);
-  if (depth > 0) return { ok: false, truncated: true, message: '回覆在中途被截斷了。' };
-  const body = joined.slice(start, joined.lastIndexOf('}') + 1);
-  // 接續貼上的接縫若落在字串中間，會多出換行；JSON 字串裡本來就不能有真的換行，直接拿掉
-  const joinedStrings = dropNewlinesInStrings(body);
-  const candidates = [body, joinedStrings, joinedStrings.replace(/[“”]/g, '"').replace(/,\s*([}\]])/g, '$1')];
-  let last;
-  for (const raw of candidates) {
-    try {
-      return { ok: true, data: JSON.parse(raw) };
-    } catch (e) {
-      last = e;
+  // 前面的說明文字也可能有「{」：從每個「{」試起，第一個能完整讀出物件的就是答案
+  let truncated = false;
+  let last = null;
+  let seen = false;
+  for (let from = joined.indexOf('{'); from >= 0; from = joined.indexOf('{', from + 1)) {
+    seen = true;
+    const span = jsonSpan(joined, from);
+    if (span.depth > 0) {
+      truncated = true;
+      break; // 之後的「{」都在這個沒關的物件裡
+    }
+    const body = joined.slice(span.start, span.end + 1);
+    // 接續貼上的接縫若落在字串中間，會多出換行；JSON 字串裡本來就不能有真的換行，直接拿掉
+    const fixed = dropNewlinesInStrings(body);
+    for (const raw of [body, fixed, fixed.replace(/[“”]/g, '"').replace(/,\s*([}\]])/g, '$1')]) {
+      try {
+        const data = JSON.parse(raw);
+        if (data && typeof data === 'object' && !Array.isArray(data)) return { ok: true, data };
+      } catch (e) {
+        last = e;
+      }
     }
   }
-  return { ok: false, truncated: false, message: `JSON 格式有誤（${last.message}）。可以請 AI「只重新輸出完整的 JSON」。` };
+  if (!seen) return { ok: false, truncated: false, message: '找不到 JSON。請確認貼上的是 AI 回覆的完整內容。' };
+  if (truncated) return { ok: false, truncated: true, message: '回覆在中途被截斷了。' };
+  return { ok: false, truncated: false, message: `JSON 格式有誤（${last?.message ?? '讀不出物件'}）。可以請 AI「只重新輸出完整的 JSON」。` };
 }
 
 function dropNewlinesInStrings(s) {
@@ -192,10 +202,9 @@ function dropNewlinesInStrings(s) {
   return out;
 }
 
-const findDomain = (name, domains) => {
-  const n = String(name ?? '').replace(/\s/g, '');
-  return domains.find((d) => d.name.replace(/\s/g, '') === n) ?? domains.find((d) => n && (d.name.includes(n) || n.includes(d.name.replace(/（.*）/, ''))));
-};
+const norm = (x) => String(x ?? '').replace(/\s/g, '').replace(/[(（]/g, '（').replace(/[)）]/g, '）');
+/** 只接受名稱相同（忽略空白與全半形括號），不做模糊比對，避免英語文對到國語文。 */
+const findDomain = (name, domains) => domains.find((d) => norm(d.name) === norm(name));
 
 /**
  * 把 AI 的整份回覆整理成 fill@1 的內容與提醒。
@@ -205,18 +214,20 @@ const findDomain = (name, domains) => {
 export function toWholeData(ai, local = {}, options) {
   const domains = local.domains ?? [];
   const tables = toGoalTables(ai, { schoolYear: local.schoolYear, semester: local.semester, student: local.student, class: local.class }).map((t, k) => {
-    const d = findDomain(t.domain, domains) ?? domains[k];
-    return { ...t, domain: t.domain || d?.name || '', teacher: d?.teacher ?? '' };
+    const d = findDomain(t.domain, domains);
+    return { ...t, domain: d?.name ?? t.domain ?? `領域 ${k + 1}`, teacher: d?.teacher ?? '' };
   });
   const checks = (Array.isArray(ai?.checks) ? ai.checks : []).map(String);
   const missing = domains.filter((d) => !tables.some((t) => findDomain(t.domain, [d])));
-  for (const d of missing) checks.push(`AI 沒有寫「${d.name}」的目標。`);
+  for (const d of missing) checks.push(`AI 沒有寫「${d.name}」的目標（或領域名稱和勾選的不同）。`);
+  for (const t of tables) if (domains.length && !findDomain(t.domain, domains)) checks.push(`「${t.domain}」不是你勾選的領域，教學者沒有自動帶入。`);
 
   let profile = ai?.profile && typeof ai.profile === 'object' ? structuredClone(ai.profile) : null;
   if (profile && options?.items?.length) {
     const byName = new Map(options.items.map((it) => [it.name, it]));
     const items = {};
-    for (const [name, v] of Object.entries(profile.items ?? {})) {
+    for (const [name, raw] of Object.entries(profile.items && typeof profile.items === 'object' ? profile.items : {})) {
+      const v = raw && typeof raw === 'object' ? raw : {};
       const it = byName.get(name);
       if (!it) {
         checks.push(`現況項目「${name}」不在空白表上，已略過。`);

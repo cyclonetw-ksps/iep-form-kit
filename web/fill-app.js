@@ -100,16 +100,19 @@ const WARN_TEXT = {
 const warnText = (w) => (w.startsWith('images:') ? `有 ${w.slice(7)} 張圖片：圖片裡的文字無法去識別化，也不會放進提示詞。` : WARN_TEXT[w] ?? w);
 
 async function deidStudent(s) {
-  const terms = $('deid-terms').value;
-  const name = $('f-student').value.trim();
+  // 班級也當成要換掉的詞；學生姓名、教學者當成姓名處理
+  const cls = $('f-class').value.trim();
+  const terms = [$('deid-terms').value, cls].filter(Boolean).join('\n');
+  const names = [$('f-student').value.trim(), ...state.domains.map((d) => d.teacher.trim())].filter((n) => n.length >= 2);
   try {
-    const { bytes, report } = await deidentify(s.bytes, { terms, names: name ? [name] : [] });
+    const { bytes, report } = await deidentify(s.bytes, { terms, names });
     s.name = deidentifyFileName(s.file, report);
     s.text = await documentText(bytes);
     s.replaced = Object.values(report.parts).reduce((a, t) => a + Object.values(t).reduce((x, y) => x + y, 0), 0);
     s.residual = report.residual.reduce((a, r) => a + r.count, 0);
     s.warnings = report.warnings;
     s.error = null;
+    s.edited = false;
   } catch (e) {
     s.error = e.message;
     s.text = '';
@@ -126,7 +129,10 @@ async function addStudents(files) {
 }
 
 async function redoStudents() {
-  for (const s of state.students) await deidStudent(s);
+  for (const s of state.students) {
+    if (s.edited) s.stale = true; // 老師改過的文字不覆蓋，提醒重新選檔
+    else await deidStudent(s);
+  }
   renderStudents();
 }
 
@@ -141,13 +147,14 @@ function renderStudents() {
           ? msg('error', s.error)
           : msg(s.residual ? 'warn' : 'ok', s.residual ? `換掉 ${s.replaced} 處；重新掃描後還有 ${s.residual} 處可能是個資，請打開下面的文字檢查並刪改。` : `換掉 ${s.replaced} 處，重新掃描沒有發現殘留。`),
         ...(s.warnings ?? []).map((w) => msg('warn', warnText(w))),
+        s.stale ? msg('warn', '你改過這份的文字，新加的換掉詞沒有套用到它。要套用請按「移除」再重新選這個檔案。') : null,
         s.error
           ? null
           : el(
               'details',
               {},
               el('summary', {}, '看去識別化後的文字（可以直接修改）'),
-              el('textarea', { 'aria-label': `${s.name} 去識別化後的文字`, value: s.text, style: 'min-height:200px', oninput: (e) => { s.text = e.target.value; } }),
+              el('textarea', { 'aria-label': `${s.name} 去識別化後的文字`, value: s.text, style: 'min-height:200px', oninput: (e) => { s.text = e.target.value; s.edited = true; } }),
             ),
         el('div', { class: 'row' }, el('button', { type: 'button', class: 'secondary icon-btn', onclick: () => { state.students.splice(i, 1); renderStudents(); } }, '移除')),
       ),
@@ -209,7 +216,7 @@ function renderDomains() {
         'tr',
         {},
         el('th', { scope: 'row' }, d.name),
-        el('td', {}, el('input', { type: 'text', value: d.teacher, 'aria-label': `${d.name} 教學者`, autocomplete: 'off', oninput: (e) => { d.teacher = e.target.value; syncTeacher(d); } })),
+        el('td', {}, el('input', { type: 'text', value: d.teacher, 'aria-label': `${d.name} 教學者`, autocomplete: 'off', oninput: (e) => { d.teacher = e.target.value; syncTeacher(d); }, onchange: redoStudents })),
         el('td', {}, el('input', { type: 'text', value: d.materials, 'aria-label': `${d.name} 教材版本`, placeholder: '例：康軒三上（改編）', oninput: (e) => { d.materials = e.target.value; } })),
       ),
     ),
@@ -244,7 +251,7 @@ function promptProblems(text) {
   const name = $('f-student').value.trim();
   if (name && text.includes(name)) out.push(['error', `提示詞裡出現學生姓名「${name}」。請到 2 檢查去識別化後的文字或補充觀察，刪掉後再複製。`]);
   const cls = $('f-class').value.trim();
-  if (cls && cls.length >= 3 && text.includes(cls)) out.push(['warn', `提示詞裡出現班級「${cls}」，建議加到「也要換掉的詞」。`]);
+  if (cls && cls.length >= 2 && text.includes(cls)) out.push(['warn', `提示詞裡出現班級「${cls}」，建議加到「也要換掉的詞」。`]);
   for (const d of state.domains) if (d.teacher.trim().length >= 2 && text.includes(d.teacher.trim())) out.push(['warn', `提示詞裡出現教學者「${d.teacher.trim()}」，建議加到「也要換掉的詞」。`]);
   if (!state.domains.length) out.push(['warn', '還沒有勾選領域：AI 會自己判斷要寫哪些領域。']);
   if (!$('f-start').value || !$('f-end').value) out.push(['warn', '還沒有填學期起訖日：AI 切評量區間時沒有依據。']);
@@ -286,15 +293,27 @@ function readReply() {
     return;
   }
   const local = { schoolYear: $('f-year').value.trim(), semester: $('f-sem').value, student: $('f-student').value.trim(), class: $('f-class').value.trim(), domains: state.domains };
-  const whole = toWholeData(r.data, local, state.options);
+  let whole;
+  try {
+    whole = toWholeData(r.data, local, state.options);
+  } catch (e) {
+    box.replaceChildren(msg('error', `回覆的內容格式不對：${e.message}`));
+    return;
+  }
   if (!whole.goalTables.length && !whole.profile) {
     box.replaceChildren(msg('error', '回覆裡沒有目標，也沒有現況。請確認貼上的是這個提示詞的回覆。'));
     return;
   }
+  const previous = state.goalTables.length || state.profile ? structuredClone({ goalTables: state.goalTables, profile: state.profile, checks: state.checks }) : null;
   state.goalTables = whole.goalTables;
   state.profile = whole.profile;
   state.checks = whole.checks;
-  box.replaceChildren(msg('ok', `已讀入：${whole.goalTables.length} 個領域${whole.profile ? '、學生現況' : ''}。請到 5 檢查與修改。`));
+  box.replaceChildren(
+    msg('ok', `已讀入：${whole.goalTables.length} 個領域${whole.profile ? '、學生現況' : ''}。請到 5 檢查與修改。`),
+    previous
+      ? el('div', { class: 'row' }, el('span', { class: 'hint' }, '原本 5 裡的內容已被這次的回覆取代。'), el('button', { type: 'button', class: 'secondary icon-btn', onclick: () => { Object.assign(state, previous); box.replaceChildren(msg('ok', '已還原成讀入前的內容。')); renderReview(); } }, '還原'))
+      : '',
+  );
   renderReview();
   $('h5-review').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -338,7 +357,16 @@ function renderDomainReview(t, ti) {
           'div',
           { class: 'line' },
           el('textarea', { 'aria-label': `${t.domain} 學年目標 ${k + 1}`, value: g, oninput: (e) => { t.annualGoals[k] = e.target.value; relint(); } }),
-          el('button', { type: 'button', class: 'secondary icon-btn', 'aria-label': `刪除學年目標 ${k + 1}`, onclick: () => { t.annualGoals.splice(k, 1); renderReview(); } }, '刪除'),
+          el('button', { type: 'button', class: 'secondary icon-btn', 'aria-label': `刪除學年目標 ${k + 1}`, onclick: () => {
+            // 學期目標以序號對應學年目標：刪掉一條後，對應它的學期目標一併刪除，後面的序號往前補
+            const removed = t.semesterGoals.filter((g) => Number(g.annual) === k + 1).length;
+            t.annualGoals.splice(k, 1);
+            t.semesterGoals = t.semesterGoals
+              .filter((g) => Number(g.annual) !== k + 1)
+              .map((g) => (Number(g.annual) > k + 1 ? { ...g, annual: String(Number(g.annual) - 1) } : g));
+            state.notice = removed ? `已刪除學年目標 ${k + 1}，以及對應它的 ${removed} 條學期目標。` : '';
+            renderReview();
+          } }, '刪除'),
         ),
         el('div', { id: `iss-${ti}-a-${k}` }),
       ),
@@ -355,7 +383,7 @@ function renderDomainReview(t, ti) {
       el(
         'div',
         { class: 'sg-main' },
-        field('學年', el('select', { 'aria-label': `學期目標 ${n} 對應學年目標`, onchange: set('annual') }, ...[...new Set([...annualOptions(), g.annual].filter(Boolean))].map((a) => el('option', { value: a, ...(a === g.annual ? { selected: true } : {}) }, a)))),
+        field(`目標 ${n}・學年`, el('select', { 'aria-label': `學期目標 ${n} 對應學年目標`, onchange: set('annual') }, ...[...new Set([...annualOptions(), g.annual].filter(Boolean))].map((a) => el('option', { value: a, ...(a === g.annual ? { selected: true } : {}) }, a)))),
         el('textarea', { 'aria-label': `學期目標 ${n}`, value: g.goal, oninput: set('goal') }),
       ),
       el(
@@ -443,7 +471,9 @@ function renderProfileReview() {
 
 function renderReview() {
   const blocks = state.goalTables.map(renderDomainReview);
-  $('review').replaceChildren(...blocks, renderProfileReview() ?? '', ...(state.checks.length ? [el('h3', {}, 'AI 請老師確認'), ...state.checks.map((c) => msg('warn', c))] : []));
+  const notice = state.notice ? msg('ok', state.notice) : '';
+  state.notice = '';
+  $('review').replaceChildren(notice, ...blocks, renderProfileReview() ?? '', ...(state.checks.length ? [el('h3', {}, 'AI 請老師確認'), ...state.checks.map((c) => msg('warn', c))] : []));
   renderIssues();
 }
 
@@ -557,6 +587,7 @@ $('pick-students').addEventListener('change', (e) => { addStudents([...e.target.
 $('pick-materials').addEventListener('change', (e) => { addMaterials([...e.target.files]); e.target.value = ''; });
 $('deid-terms').addEventListener('change', redoStudents);
 $('f-student').addEventListener('change', redoStudents);
+$('f-class').addEventListener('change', redoStudents);
 $('add-domain').addEventListener('click', () => {
   const name = $('custom-domain').value.trim();
   if (name) toggleDomain(name, true);
@@ -564,7 +595,10 @@ $('add-domain').addEventListener('click', () => {
 });
 $('copy-prompt').addEventListener('click', copyPrompt);
 $('prompt-details').addEventListener('toggle', () => {
-  $('prompt-text').value = buildWholePrompt({ rules, codes: codes(), options: state.options, input: promptInput() });
+  const text = buildWholePrompt({ rules, codes: codes(), options: state.options, input: promptInput() });
+  $('prompt-text').value = text;
+  renderAttachList();
+  $('attach-list').append(...promptProblems(text).map(([level, t]) => msg(level, t)));
 });
 $('read-reply').addEventListener('click', readReply);
 $('make-docx').addEventListener('click', makeDocx);

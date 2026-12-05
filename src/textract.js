@@ -52,6 +52,8 @@ function docxBlock(node, lines) {
 
 function odtBlock(node, lines) {
   for (const c of elements(node)) {
+    // 追蹤修訂裡刪除的內容不算內文
+    if (c.namespaceURI === TEXT_NS && c.localName === 'tracked-changes') continue;
     if (c.namespaceURI === TEXT_NS && (c.localName === 'p' || c.localName === 'h')) {
       const t = tidy(c.textContent);
       if (t) lines.push(t);
