@@ -40,12 +40,29 @@
   .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
   .periods td input { min-width: 90px; }
   footer { color:var(--muted); font-size:.85rem; margin-top:28px; }
+  .top { margin:0 0 12px; font-size:.95rem; }
+  .top a { color:var(--accent); font-weight:600; }
+  .howto { margin:0 0 10px; padding-left:1.4em; }
+  .howto li { margin:0 0 6px; }
 </style>
 </head>
 <body>
 <main>
+  <nav class="top" aria-label="網站"><a id="home-link" href="./">回到首頁</a></nav>
   <h1>IEP 目標填表工具</h1>
   <p class="lead">上傳你們縣市的 IEP 空白 Word 表，工具會找出「學年／學期目標表」與「學生現況」欄位，把內容填進原本的格子，表格與版面不變。目標可以請你慣用的 AI 草擬：這裡產生提示詞，你貼到 AI，再把回覆貼回來檢查。檔案只在這台電腦處理，這個網頁不能連網。</p>
+
+  <section class="card" aria-labelledby="h0-how">
+    <h2 id="h0-how">怎麼用</h2>
+    <ol class="howto">
+      <li><strong>上傳空白表</strong>：選學校用的 IEP 空白 Word 檔，網頁會找出目標表與學生現況在哪裡。</li>
+      <li><strong>填基本資料</strong>：學生姓名只會寫進最後下載的 Word 檔，不會出現在要交給 AI 的文字裡。</li>
+      <li><strong>一次做一個領域</strong>：填好教材與學生能力，按「複製提示詞」，到 ChatGPT、Gemini 或 Claude 的對話框貼上送出；AI 回覆後把整段回覆複製回來，貼進第 3 步下方的框，按「加入這個領域」。網頁會檢查目標寫法，有問題會列出來。有幾個領域就重複幾次。</li>
+      <li><strong>學生現況</strong>：可以略過；要寫的話做法和第 3 步一樣。</li>
+      <li><strong>下載</strong>：按「填進空白表並下載」，用 Word 打開確認內容後再使用。</li>
+    </ol>
+    <p class="hint">「提示詞」是網頁替你寫好、要貼給 AI 的一段指令，裡面已經放了目標寫法規則與評量代碼；這個網頁自己不會連到 AI。做到一半可以在第 5 步「存成資料檔」，下次「讀入資料檔」接著做。</p>
+  </section>
 
   <section class="card" aria-labelledby="h1-blank">
     <h2 id="h1-blank"><span class="step">1</span>上傳空白表</h2>
@@ -99,6 +116,7 @@
       <button type="button" id="copy-goal-prompt">複製提示詞</button>
       <span class="hint" id="copy-goal-status" role="status"></span>
     </div>
+    <p class="hint">按下後到 AI 的對話框貼上送出，再把 AI 的整段回覆貼到下面。</p>
     <details><summary>看提示詞內容</summary><textarea id="goal-prompt" readonly style="min-height:220px"></textarea></details>
     <label class="field" for="goal-reply">把 AI 的回覆整段貼在這裡</label>
     <textarea id="goal-reply" placeholder="貼上後按「加入」"></textarea>
@@ -139,6 +157,7 @@
     <p>原始碼：iep-form-kit（GitHub cyclonetw-ksps）。</p>
   </footer>
 </main>
+<script>if (location.protocol === 'file:') document.getElementById('home-link').parentElement.hidden = true;</script>
 <script>/*APP*/</script>
 </body>
 </html>

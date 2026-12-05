@@ -44,10 +44,13 @@
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   footer { color: var(--muted); font-size: .85rem; margin-top: 28px; }
+  .top { margin:0 0 12px; font-size:.95rem; }
+  .top a { color:var(--accent); font-weight:600; }
 </style>
 </head>
 <body>
 <main>
+  <nav class="top" aria-label="網站"><a id="home-link" href="./">回到首頁</a></nav>
   <h1>文件去識別化（離線版）</h1>
   <p class="lead">把含有學生、家長、教師個資的 Word 檔（.docx）或 .odt 丟進來，姓名、身分證字號、電話、地址、電子郵件會換成代號。檔案只在這台電腦的瀏覽器裡處理，不會上傳到任何地方；這個網頁也被設定成不能連網。</p>
 
@@ -100,6 +103,7 @@
     <p>原始碼：iep-form-kit（GitHub cyclonetw-ksps）。</p>
   </footer>
 </main>
+<script>if (location.protocol === 'file:') document.getElementById('home-link').parentElement.hidden = true;</script>
 <script>/*APP*/</script>
 </body>
 </html>
