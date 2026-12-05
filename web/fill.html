@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://generativelanguage.googleapis.com https://api.openai.com https://api.anthropic.com; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>IEP 填表工具（丟資料，一次產出整份）</title>
 <style>
@@ -23,7 +23,7 @@
   :focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
   #pick-blank:focus-visible + label, #pick-data:focus-visible + label, #pick-students:focus-visible + label, #pick-materials:focus-visible + label { outline:3px solid var(--focus); outline-offset:2px; }
   label.field { display:block; font-weight:600; margin:10px 0 2px; }
-  input[type=text], select, textarea { width:100%; font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  input[type=text], input[type=password], select, textarea { width:100%; font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:#fff; }
   textarea { min-height:90px; }
   .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 4px 16px; }
   .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:10px 0; }
@@ -87,13 +87,24 @@
   label.field textarea, label.field input { font-weight:400; margin-top:2px; }
   @media (max-width:560px) { .sg-meta, .sg .msg { margin-left:0; } }
   ::selection { background:#cfe9dd; }
+  .tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin:0 0 12px; }
+  .tab { background:transparent; color:var(--muted); border:1px solid transparent; border-bottom:0; border-radius:8px 8px 0 0; padding:7px 14px; margin-bottom:-1px; }
+  .tab[aria-selected="true"] { background:var(--card); color:var(--accent); border-color:var(--line); font-weight:700; }
+  .progress { margin:8px 0 0; padding-left:1.4em; }
+  .progress li { margin:4px 0; }
+  .progress .st { color:var(--muted); margin-left:6px; }
+  .progress .st.bad { color:var(--bad); }
+  .progress .st.ok { color:var(--accent); }
+  .rewrite { margin:10px 0 0; padding:10px 0 0; border-top:1px solid #eef0f2; }
+  .rewrite .row { margin:6px 0; }
+  .rewrite input[type=text] { flex:1 1 16em; width:auto; }
 </style>
 </head>
 <body>
 <main>
   <nav class="top" aria-label="網站"><a id="home-link" href="./">回到首頁</a></nav>
   <h1>IEP 填表工具</h1>
-  <p class="lead">把學生資料、課程計畫和教材丟進來，網頁替你寫好一段給 AI 的指令（提示詞）。你貼到慣用的 AI，再把回覆貼回來，就得到整份 IEP 的學年／學期目標與學生現況，修改確認後填進你們縣市原本的 Word 空白表。學生檔案會先在這台電腦去識別化；這個網頁不能連網。</p>
+  <p class="lead">把學生資料、課程計畫和教材丟進來，網頁替你寫好一段給 AI 的指令（提示詞）。你貼到慣用的 AI，再把回覆貼回來，就得到整份 IEP 的學年／學期目標與學生現況，修改確認後填進你們縣市原本的 Word 空白表。學生檔案會先在這台電腦去識別化。只有在你貼上自己的 AI 金鑰時，網頁才會連到你選的那一家 AI，其他時候不連網。</p>
 
   <section class="card" aria-labelledby="h0-how">
     <h2 id="h0-how">怎麼用</h2>
@@ -102,8 +113,8 @@
       <li><span class="step" aria-hidden="true">1</span><span><span class="sr-only">步驟 1：</span><strong>上傳空白表</strong>：選學校用的 IEP 空白 Word 檔，網頁會找出目標表與學生現況在哪裡。</span></li>
       <li><span class="step" aria-hidden="true">2</span><span><span class="sr-only">步驟 2：</span><strong>丟資料</strong>：學生資料（現況、評量結果、舊 IEP）會自動去識別化；課程計畫、教科書素材照原樣使用。</span></li>
       <li><span class="step" aria-hidden="true">3</span><span><span class="sr-only">步驟 3：</span><strong>基本設定</strong>：學期起訖日、要寫哪些領域。學生姓名只寫進最後下載的 Word 檔，不會出現在給 AI 的文字裡。</span></li>
-      <li><span class="step" aria-hidden="true">4</span><span><span class="sr-only">步驟 4：</span><strong>交給 AI</strong>：按「複製提示詞」，到 ChatGPT、Gemini 或 Claude 貼上送出（PDF、圖片教材另外附在同一則對話）；把 AI 的整段回覆貼回來，按「讀入回覆」。</span></li>
-      <li><span class="step" aria-hidden="true">5</span><span><span class="sr-only">步驟 5：</span><strong>檢查與修改</strong>：每條目標、日期、代碼和現況勾選都能直接改，網頁會即時標出寫法問題。</span></li>
+      <li><span class="step" aria-hidden="true">4</span><span><span class="sr-only">步驟 4：</span><strong>交給 AI</strong>：按「複製提示詞」，到 ChatGPT、Gemini 或 Claude 貼上送出（PDF、圖片教材另外附在同一則對話）；把 AI 的整段回覆貼回來，按「讀入回覆」。有 AI 金鑰的話，也可以改用「用我的金鑰直接產生」，網頁直接幫你送出。</span></li>
+      <li><span class="step" aria-hidden="true">5</span><span><span class="sr-only">步驟 5：</span><strong>檢查與修改</strong>：每條目標、日期、代碼和現況勾選都能直接改，網頁會即時標出寫法問題；不滿意的領域可以「請 AI 重寫這個領域」。</span></li>
       <li><span class="step" aria-hidden="true">6</span><span><span class="sr-only">步驟 6：</span><strong>下載</strong>：按「填進空白表並下載」，用 Word 打開確認後再使用。</span></li>
     </ul>
     <p class="hint">做到一半可以在 6「存成資料檔」，下次「讀入資料檔」接著做。</p>
@@ -174,15 +185,36 @@
 
   <section class="card" aria-labelledby="h4-ai">
     <h2 id="h4-ai"><span class="step">4</span>交給 AI</h2>
-    <div class="row">
-      <button type="button" id="copy-prompt">複製提示詞</button>
-      <span class="hint" id="copy-status" role="status"></span>
+    <div role="tablist" aria-label="交給 AI 的方式" class="tabs">
+      <button type="button" role="tab" class="tab" id="tab-copy" aria-selected="true" aria-controls="panel-copy">貼到 AI 對話</button>
+      <button type="button" role="tab" class="tab" id="tab-key" aria-selected="false" aria-controls="panel-key" tabindex="-1">用我的金鑰直接產生</button>
     </div>
-    <div id="attach-list" aria-live="polite"></div>
-    <details id="prompt-details"><summary>看提示詞內容</summary><textarea id="prompt-text" readonly style="min-height:240px"></textarea></details>
-    <label class="field" for="reply">把 AI 的整段回覆貼在這裡</label>
-    <textarea id="reply" style="min-height:140px" placeholder="回覆很長時，AI 可能分好幾段寫完：後面的段落接著貼在最後面即可。"></textarea>
-    <div class="row"><button type="button" id="read-reply">讀入回覆</button></div>
+    <div role="tabpanel" id="panel-copy" aria-labelledby="tab-copy" class="panel">
+      <div class="row">
+        <button type="button" id="copy-prompt">複製提示詞</button>
+        <span class="hint" id="copy-status" role="status"></span>
+      </div>
+      <div id="attach-list" aria-live="polite"></div>
+      <details id="prompt-details"><summary>看提示詞內容</summary><textarea id="prompt-text" readonly style="min-height:240px"></textarea></details>
+      <label class="field" for="reply">把 AI 的整段回覆貼在這裡</label>
+      <textarea id="reply" style="min-height:140px" placeholder="回覆很長時，AI 可能分好幾段寫完：後面的段落接著貼在最後面即可。"></textarea>
+      <div class="row"><button type="button" id="read-reply">讀入回覆</button></div>
+    </div>
+    <div role="tabpanel" id="panel-key" aria-labelledby="tab-key" class="panel" hidden>
+      <div class="grid">
+        <div><label class="field" for="k-provider">AI 服務</label><select id="k-provider"></select></div>
+        <div><label class="field" for="k-model">模型</label><input type="text" id="k-model" autocomplete="off" spellcheck="false"></div>
+        <div><label class="field" for="k-key">金鑰</label><input type="password" id="k-key" autocomplete="off" spellcheck="false"></div>
+      </div>
+      <p class="hint" id="k-hint"></p>
+      <div id="k-notice"></div>
+      <p class="hint">金鑰只放在這個分頁裡，關掉或重新整理就沒了，不會存起來，也不會寫進資料檔。網頁只會連到你選的這一家 AI；每個領域送一次，學生現況送一次。</p>
+      <div class="row">
+        <button type="button" id="k-run">用金鑰產生整份</button>
+        <button type="button" class="secondary" id="k-stop" disabled>停止</button>
+      </div>
+      <ol class="progress" id="k-progress" aria-live="polite"></ol>
+    </div>
     <div id="reply-status" aria-live="polite"></div>
   </section>
 

@@ -7,14 +7,21 @@ import { fileURLToPath } from 'node:url';
 const root = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 
 for (const page of ['deid.html', 'iep-fill.html']) {
-  test(`打包成單一 HTML（${page}）：程式內嵌、CSP 禁止連網、沒有外部資源`, () => {
+  test(`打包成單一 HTML（${page}）：程式內嵌、CSP 限制連線、沒有外部資源`, () => {
     const r = spawnSync(process.execPath, [root('scripts/build.mjs')], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     const html = readFileSync(root(`dist/${page}`), 'utf8');
     const csp = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1] ?? '';
     assert.match(csp, /default-src 'none'/);
-    assert.match(csp, /connect-src 'none'/);
-    assert.doesNotMatch(csp, /https?:/);
+    if (page === 'deid.html') {
+      assert.match(csp, /connect-src 'none'/);
+      assert.doesNotMatch(csp, /https?:/);
+    } else {
+      // 填表頁只准連到三家 AI 的 API（老師用自己的金鑰時），其他一律不行
+      const connect = csp.match(/connect-src ([^;]+)/)[1].trim().split(/\s+/).sort();
+      assert.deepEqual(connect, ['https://api.anthropic.com', 'https://api.openai.com', 'https://generativelanguage.googleapis.com']);
+      assert.equal(csp.match(/https?:\/\/[^\s;]+/g).length, 3, '只有 connect-src 有外部網址');
+    }
     assert.doesNotMatch(html, /<script[^>]+src=/);
     assert.doesNotMatch(html, /<link[^>]+href=/);
     assert.doesNotMatch(html, /\bimport\s*\(/, '不得有動態載入');

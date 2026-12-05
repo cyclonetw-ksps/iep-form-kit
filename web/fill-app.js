@@ -1,4 +1,4 @@
-// 分享版填表網頁：丟資料，一次產出整份 IEP。全部在瀏覽器處理，不連網。
+// 分享版填表網頁：丟資料，一次產出整份 IEP。全部在瀏覽器處理；只有老師貼上自己的金鑰時，才連到選定的 AI 服務。
 import { detectDocx, fillDocx, FILL_SCHEMA } from '../src/fill.js';
 import { loadDocx } from '../src/package.js';
 import { listProfileOptions } from '../src/options.js';
@@ -7,6 +7,7 @@ import { deidentify, deidentifyFileName } from '../src/deid.js';
 import { documentText } from '../src/textract.js';
 import { buildWholePrompt, parseWholeReply, toWholeData, CONTINUE_PROMPT, DOMAIN_CHOICES } from '../src/whole.js';
 import { buildDraftDocx } from '../src/draft.js';
+import { PROVIDERS, generate, toBase64 } from '../src/ai.js';
 import rules from '../data/v1/rules.json';
 import nantou115 from '../data/v1/codes/nantou-115.json';
 
@@ -99,11 +100,19 @@ const WARN_TEXT = {
 };
 const warnText = (w) => (w.startsWith('images:') ? `有 ${w.slice(7)} 張圖片：圖片裡的文字無法去識別化，也不會放進提示詞。` : WARN_TEXT[w] ?? w);
 
+function currentTermsKey() {
+  const cls = $('f-class').value.trim();
+  const terms = [$('deid-terms').value, cls].filter(Boolean).join('\n');
+  const names = [$('f-student').value.trim(), ...state.domains.map((d) => d.teacher.trim())].filter((n) => n.length >= 2);
+  return JSON.stringify([terms, names]);
+}
+
 async function deidStudent(s) {
   // 班級也當成要換掉的詞；學生姓名、教學者當成姓名處理
   const cls = $('f-class').value.trim();
   const terms = [$('deid-terms').value, cls].filter(Boolean).join('\n');
   const names = [$('f-student').value.trim(), ...state.domains.map((d) => d.teacher.trim())].filter((n) => n.length >= 2);
+  s.termsKey = JSON.stringify([terms, names]);
   try {
     const { bytes, report } = await deidentify(s.bytes, { terms, names });
     s.name = deidentifyFileName(s.file, report);
@@ -130,7 +139,8 @@ async function addStudents(files) {
 
 async function redoStudents() {
   for (const s of state.students) {
-    if (s.edited) s.stale = true; // 老師改過的文字不覆蓋，提醒重新選檔
+    // 老師改過的文字不覆蓋；換掉的詞和當初不同時提醒重新選檔
+    if (s.edited) s.stale = s.termsKey !== currentTermsKey();
     else await deidStudent(s);
   }
   renderStudents();
@@ -165,11 +175,15 @@ function renderStudents() {
 async function addMaterials(files) {
   for (const f of files) {
     const lower = f.name.toLowerCase();
-    const m = { name: f.name, text: '', attach: false, error: null };
+    const m = { name: f.name, text: '', attach: false, error: null, mime: '', bytes: null };
     try {
       if (/\.(docx|odt)$/.test(lower)) m.text = await documentText(new Uint8Array(await f.arrayBuffer()));
       else if (/\.(txt|md)$/.test(lower)) m.text = await f.text();
-      else m.attach = true;
+      else {
+        m.attach = true;
+        m.mime = /\.pdf$/.test(lower) ? 'application/pdf' : /\.png$/.test(lower) ? 'image/png' : /\.webp$/.test(lower) ? 'image/webp' : 'image/jpeg';
+        m.bytes = new Uint8Array(await f.arrayBuffer());
+      }
     } catch (e) {
       m.error = e.message;
     }
@@ -185,7 +199,7 @@ function renderMaterials() {
         'li',
         {},
         el('div', { class: 'name' }, m.name),
-        m.error ? msg('error', m.error) : m.attach ? msg('warn', '送出提示詞時，請把這個檔案附在 AI 的同一則對話裡。') : msg('ok', `已讀入 ${m.text.length} 字，會放進提示詞。`),
+        m.error ? msg('error', m.error) : m.attach ? msg('warn', `${(m.bytes.length / 1048576).toFixed(1)} MB。貼到 AI 對話時請附在同一則；用金鑰直接產生時網頁會自動附上。`) : msg('ok', `已讀入 ${m.text.length} 字，會放進提示詞。`),
         el('div', { class: 'row' }, el('button', { type: 'button', class: 'secondary icon-btn', onclick: () => { state.materials.splice(i, 1); renderMaterials(); } }, '移除')),
       ),
     ),
@@ -292,17 +306,23 @@ function readReply() {
     } else box.replaceChildren(msg('error', r.message));
     return;
   }
-  const local = { schoolYear: $('f-year').value.trim(), semester: $('f-sem').value, student: $('f-student').value.trim(), class: $('f-class').value.trim(), domains: state.domains };
+  applyReply(r.data, box);
+}
+
+const localInfo = () => ({ schoolYear: $('f-year').value.trim(), semester: $('f-sem').value, student: $('f-student').value.trim(), class: $('f-class').value.trim(), domains: state.domains });
+
+/** 把 AI 的整份回覆放進第 5 步（可還原）。box：顯示結果的地方。 */
+function applyReply(data, box, extra = []) {
   let whole;
   try {
-    whole = toWholeData(r.data, local, state.options);
+    whole = toWholeData(data, localInfo(), state.options);
   } catch (e) {
-    box.replaceChildren(msg('error', `回覆的內容格式不對：${e.message}`));
-    return;
+    box.replaceChildren(msg('error', `回覆的內容格式不對：${e.message}`), ...extra);
+    return false;
   }
   if (!whole.goalTables.length && !whole.profile) {
-    box.replaceChildren(msg('error', '回覆裡沒有目標，也沒有現況。請確認貼上的是這個提示詞的回覆。'));
-    return;
+    box.replaceChildren(msg('error', '回覆裡沒有目標，也沒有現況。請確認貼上的是這個提示詞的回覆。'), ...extra);
+    return false;
   }
   const previous = state.goalTables.length || state.profile ? structuredClone({ goalTables: state.goalTables, profile: state.profile, checks: state.checks }) : null;
   state.goalTables = whole.goalTables;
@@ -310,12 +330,114 @@ function readReply() {
   state.checks = whole.checks;
   box.replaceChildren(
     msg('ok', `已讀入：${whole.goalTables.length} 個領域${whole.profile ? '、學生現況' : ''}。請到 5 檢查與修改。`),
+    ...extra,
     previous
-      ? el('div', { class: 'row' }, el('span', { class: 'hint' }, '原本 5 裡的內容已被這次的回覆取代。'), el('button', { type: 'button', class: 'secondary icon-btn', onclick: () => { Object.assign(state, previous); box.replaceChildren(msg('ok', '已還原成讀入前的內容。')); renderReview(); } }, '還原'))
+      ? el('div', { class: 'row' }, el('span', { class: 'hint' }, '原本 5 裡的內容已被這次的結果取代。'), el('button', { type: 'button', class: 'secondary icon-btn', onclick: () => { Object.assign(state, previous); box.replaceChildren(msg('ok', '已還原成讀入前的內容。')); renderReview(); } }, '還原'))
       : '',
   );
   renderReview();
   $('h5-review').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  return true;
+}
+
+// ---- 4b. 用金鑰直接產生 ----
+let running = null;
+
+function keyReady() {
+  return $('k-key').value.trim();
+}
+
+function attachmentsForAi() {
+  return state.materials.filter((m) => m.attach && m.bytes).map((m) => ({ name: m.name, mime: m.mime, base64: toBase64(m.bytes) }));
+}
+
+/** 呼叫一次並讀成物件；progress(text) 回報進度。 */
+async function callAi(prompt, { attachments = [], signal, progress }) {
+  const provider = $('k-provider').value;
+  const r = await generate(provider, { key: keyReady(), model: $('k-model').value, prompt, attachments }, { signal, onText: (_, all) => progress?.(`收到 ${all.length} 字`) });
+  const parsed = parseWholeReply(r.text);
+  if (parsed.ok) return parsed.data;
+  if (r.stop === 'max_tokens' || parsed.truncated) throw new Error('內容太長，AI 寫到一半被截斷。可以減少一次勾選的領域，或改用「貼到 AI 對話」。');
+  throw new Error(parsed.message);
+}
+
+async function runWithKey() {
+  const box = $('k-progress');
+  if (!keyReady()) {
+    box.replaceChildren(el('li', {}, msg('error', '請先貼上金鑰。')));
+    return;
+  }
+  const input = promptInput();
+  const check = buildWholePrompt({ rules, codes: codes(), options: state.options, input });
+  const problems = promptProblems(check);
+  if (problems.some(([level]) => level === 'error')) {
+    box.replaceChildren(...problems.map(([level, t]) => el('li', {}, msg(level, t))));
+    return;
+  }
+  const attachments = attachmentsForAi();
+  const domainJobs = (state.domains.length ? state.domains : [null]).map((d) => ({
+    label: d ? d.name : '目標（AI 判斷領域）',
+    prompt: buildWholePrompt({ rules, codes: codes(), options: state.options, input: { ...input, domains: d ? [{ name: d.name, materials: d.materials.trim() }] : [] }, part: 'goals' }),
+    attachments,
+  }));
+  const jobs = [...domainJobs, { label: '學生現況', prompt: buildWholePrompt({ rules, codes: codes(), options: state.options, input, part: 'profile' }), attachments: [] }];
+  const rows = jobs.map((j) => {
+    const st = el('span', { class: 'st' }, '等待中');
+    return { li: el('li', {}, j.label, st), st };
+  });
+  box.replaceChildren(...rows.map((r) => r.li));
+  running = new AbortController();
+  $('k-run').disabled = true;
+  $('k-stop').disabled = false;
+  const merged = { goalTables: [], profile: null, checks: [] };
+  let failed = null;
+  for (const [k, job] of jobs.entries()) {
+    const st = rows[k].st;
+    st.className = 'st';
+    st.textContent = '產生中…';
+    try {
+      const data = await callAi(job.prompt, { attachments: job.attachments, signal: running.signal, progress: (t) => { st.textContent = `產生中，${t}`; } });
+      if (Array.isArray(data.goalTables)) merged.goalTables.push(...data.goalTables);
+      if (data.profile) merged.profile = data.profile;
+      if (Array.isArray(data.checks)) merged.checks.push(...data.checks.map((c) => (job.label === '學生現況' ? `（現況）${c}` : `（${job.label}）${c}`)));
+      st.className = 'st ok';
+      st.textContent = '完成';
+    } catch (e) {
+      st.className = 'st bad';
+      st.textContent = e.name === 'AbortError' ? '已停止' : e.message;
+      failed = e;
+      break;
+    }
+  }
+  for (const r of rows) if (r.st.textContent === '等待中') r.st.textContent = '沒有執行';
+  running = null;
+  $('k-run').disabled = false;
+  $('k-stop').disabled = true;
+  if (merged.goalTables.length || merged.profile) {
+    const note = failed ? [msg('warn', '有部分沒有完成，先放進已完成的部分；可以再按一次「用金鑰產生整份」。')] : [];
+    applyReply(merged, $('reply-status'), note);
+    $('reply-status').prepend(msg('ok', `用 ${PROVIDERS[$('k-provider').value].label} 產生。`));
+  }
+}
+
+function renderKeyPanel() {
+  const p = PROVIDERS[$('k-provider').value];
+  $('k-model').value = p.model;
+  $('k-hint').textContent = `金鑰：${p.keyHint}。模型可以改成比較便宜的 ${p.cheap}。`;
+  $('k-notice').replaceChildren(
+    ...($('k-provider').value === 'gemini'
+      ? [msg('warn', 'Gemini 免費方案送出的內容，Google 可能用來改進產品，也可能由人員審閱。學生資料已先去識別化；有付費方案的金鑰不在此限。')]
+      : []),
+  );
+}
+
+function selectTab(which) {
+  for (const [tab, panel] of [['tab-copy', 'panel-copy'], ['tab-key', 'panel-key']]) {
+    const on = tab === which;
+    $(tab).setAttribute('aria-selected', String(on));
+    $(tab).tabIndex = on ? 0 : -1;
+    $(panel).hidden = !on;
+  }
 }
 
 // ---- 5. 檢查與修改 ----
@@ -412,9 +534,93 @@ function renderDomainReview(t, ti) {
       'div',
       { class: 'row' },
       el('button', { type: 'button', class: 'secondary icon-btn', onclick: () => { t.semesterGoals.push({ annual: '1', goal: '', span: '', method: '', support: '', standard: '' }); renderReview(); } }, '加一條學期目標'),
-      el('button', { type: 'button', class: 'secondary icon-btn', onclick: () => { state.goalTables.splice(ti, 1); renderReview(); } }, `移除「${t.domain}」`),
+      el('button', { type: 'button', class: 'secondary icon-btn', onclick: () => { state.goalTables.splice(ti, 1); state.rewriteNote = null; renderReview(); } }, `移除「${t.domain}」`),
     ),
+    rewriteBox(t, ti),
   );
+}
+
+function rewriteBox(t, ti) {
+  const request = el('input', { type: 'text', 'aria-label': `要 AI 怎麼改「${t.domain}」`, placeholder: '要怎麼改？例：目標太難，拆成比較小的步驟（可以不寫）' });
+  const out = el('div', { 'aria-live': 'polite' });
+  const note = state.rewriteNote?.ti === ti ? state.rewriteNote : null;
+  if (note)
+    out.append(
+      el(
+        'div',
+        { class: 'row' },
+        msg('ok', `已重寫「${t.domain}」，請檢查上面的內容。`),
+        el('button', { type: 'button', class: 'secondary icon-btn', onclick: () => { state.goalTables[ti] = note.prev; state.rewriteNote = null; renderReview(); } }, '還原'),
+      ),
+    );
+  return el(
+    'div',
+    { class: 'rewrite' },
+    el('div', { class: 'row' }, request, el('button', { type: 'button', class: 'secondary', onclick: (e) => rewriteDomain(ti, request.value, out, e.target) }, '請 AI 重寫這個領域')),
+    el('p', { class: 'hint' }, '有在 4 貼上金鑰時直接重寫；沒有的話會複製一段重寫用的提示詞，貼到 AI 後把回覆貼回這裡。'),
+    out,
+  );
+}
+
+function rewritePrompt(ti, request) {
+  const t = state.goalTables[ti];
+  const d = state.domains.find((x) => x.name === t.domain);
+  const input = { ...promptInput(), domains: [{ name: t.domain, materials: d?.materials?.trim() ?? '' }] };
+  return buildWholePrompt({ rules, codes: codes(), options: state.options, input, part: 'goals', rewrite: { table: t, request } });
+}
+
+/** 用 AI 的回覆取代第 ti 個領域；領域名稱與教學者沿用原本的。 */
+function replaceDomain(ti, data) {
+  const old = state.goalTables[ti];
+  const first = Array.isArray(data?.goalTables) ? data.goalTables[0] : null;
+  if (!first) throw new Error('回覆裡沒有這個領域的目標。');
+  const [table] = toWholeData({ goalTables: [{ ...first, domain: old.domain }] }, localInfo(), null).goalTables;
+  state.rewriteNote = { ti, prev: structuredClone(old) };
+  state.goalTables[ti] = { ...table, domain: old.domain, teacher: old.teacher };
+  for (const c of Array.isArray(data.checks) ? data.checks : []) state.checks.push(`（${old.domain}，重寫）${c}`);
+  renderReview();
+}
+
+async function rewriteDomain(ti, request, out, button) {
+  const prompt = rewritePrompt(ti, request);
+  const problems = promptProblems(prompt).filter(([level]) => level === 'error');
+  if (problems.length) {
+    out.replaceChildren(...problems.map(([level, t]) => msg(level, t)));
+    return;
+  }
+  if (keyReady()) {
+    const st = el('span', { class: 'hint', role: 'status' }, '重寫中…');
+    out.replaceChildren(st);
+    button.disabled = true;
+    try {
+      const data = await callAi(prompt, { attachments: attachmentsForAi(), progress: (t) => { st.textContent = `重寫中，${t}`; } });
+      replaceDomain(ti, data);
+    } catch (e) {
+      out.replaceChildren(msg('error', e.message));
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
+  const st = el('span', { class: 'hint', role: 'status' });
+  const reply = el('textarea', { 'aria-label': '貼上 AI 重寫的回覆', placeholder: '把 AI 的回覆整段貼在這裡' });
+  const apply = el('button', {
+    type: 'button',
+    onclick: () => {
+      const r = parseWholeReply(reply.value);
+      if (!r.ok) {
+        st.textContent = r.truncated ? '回覆被截斷了：請 AI 接著寫，接續內容貼在後面再按一次。' : r.message;
+        return;
+      }
+      try {
+        replaceDomain(ti, r.data);
+      } catch (e) {
+        st.textContent = e.message;
+      }
+    },
+  }, '套用重寫');
+  out.replaceChildren(el('div', { class: 'row' }, st), reply, el('div', { class: 'row' }, apply));
+  await copyText(prompt, st, '已複製重寫用的提示詞。到 AI 貼上送出，再把回覆貼在下面。');
 }
 
 function checkboxGroup(legend, options, selected, onchange) {
@@ -594,6 +800,20 @@ $('add-domain').addEventListener('click', () => {
   $('custom-domain').value = '';
 });
 $('copy-prompt').addEventListener('click', copyPrompt);
+for (const [id, p] of Object.entries(PROVIDERS)) $('k-provider').append(el('option', { value: id }, p.label));
+renderKeyPanel();
+$('k-provider').addEventListener('change', renderKeyPanel);
+$('k-run').addEventListener('click', runWithKey);
+$('k-stop').addEventListener('click', () => running?.abort());
+for (const id of ['tab-copy', 'tab-key']) {
+  $(id).addEventListener('click', () => selectTab(id));
+  $(id).addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const next = id === 'tab-copy' ? 'tab-key' : 'tab-copy';
+    selectTab(next);
+    $(next).focus();
+  });
+}
 $('prompt-details').addEventListener('toggle', () => {
   const text = buildWholePrompt({ rules, codes: codes(), options: state.options, input: promptInput() });
   $('prompt-text').value = text;
@@ -607,4 +827,4 @@ $('save-json').addEventListener('click', saveJson);
 $('pick-data').addEventListener('change', (e) => e.target.files[0] && loadJson(e.target.files[0]));
 $('f-codes').addEventListener('change', renderReview);
 
-window.__fill = { state, onBlank, addStudents, addMaterials, readReply, makeDocx, currentData, toggleDomain };
+window.__fill = { state, onBlank, addStudents, addMaterials, readReply, makeDocx, currentData, toggleDomain, selectTab };
