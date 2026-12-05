@@ -31,6 +31,9 @@ for (const page of PAGES) {
   process.stdout.write(`${page.out} ${(html.length / 1024).toFixed(0)} KB\n`);
 }
 cpSync(root('data/v1'), root('dist/v1'), { recursive: true });
+// 部署用的首頁與回應標頭（首頁沒有程式，直接複製）
+cpSync(root('web/index.html'), root('dist/index.html'));
+cpSync(root('web/_headers'), root('dist/_headers'));
 process.stdout.write('dist/v1 資料包\n');
 
 // 命令列打包成單一檔案：依賴與資料包內嵌，下載後只要有 Node 22 以上就能跑

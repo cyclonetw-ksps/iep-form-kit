@@ -1,0 +1,7 @@
+// 只有靜態檔的 Worker：pnpm build 產出的 dist/ 直接成為網站，部署在學校帳號的 workers.dev。
+{
+  "name": "iep-form-kit",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": { "directory": "./dist" }
+}
