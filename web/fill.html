@@ -42,8 +42,9 @@
   footer { color:var(--muted); font-size:.85rem; margin-top:28px; }
   .top { margin:0 0 12px; font-size:.95rem; }
   .top a { color:var(--accent); font-weight:600; }
-  .howto { margin:0 0 10px; padding-left:1.4em; }
-  .howto li { margin:0 0 6px; }
+  .howto { margin:0 0 10px; padding:0; list-style:none; }
+  .howto li { margin:0 0 8px; display:flex; gap:2px; align-items:baseline; }
+  .howto .step { flex:none; }
 </style>
 </head>
 <body>
@@ -54,14 +55,15 @@
 
   <section class="card" aria-labelledby="h0-how">
     <h2 id="h0-how">怎麼用</h2>
-    <ol class="howto">
-      <li><strong>上傳空白表</strong>：選學校用的 IEP 空白 Word 檔，網頁會找出目標表與學生現況在哪裡。</li>
-      <li><strong>填基本資料</strong>：學生姓名只會寫進最後下載的 Word 檔，不會出現在要交給 AI 的文字裡。</li>
-      <li><strong>一次做一個領域</strong>：填好教材與學生能力，按「複製提示詞」，到 ChatGPT、Gemini 或 Claude 的對話框貼上送出；AI 回覆後把整段回覆複製回來，貼進第 3 步下方的框，按「加入這個領域」。網頁會檢查目標寫法，有問題會列出來。有幾個領域就重複幾次。</li>
-      <li><strong>學生現況</strong>：可以略過；要寫的話做法和第 3 步一樣。</li>
-      <li><strong>下載</strong>：按「填進空白表並下載」，用 Word 打開確認內容後再使用。</li>
-    </ol>
-    <p class="hint">「提示詞」是網頁替你寫好、要貼給 AI 的一段指令，裡面已經放了目標寫法規則與評量代碼；這個網頁自己不會連到 AI。做到一半可以在第 5 步「存成資料檔」，下次「讀入資料檔」接著做。</p>
+    <p class="hint">編號和下方各區塊左上角的綠色編號相同。</p>
+    <ul class="howto">
+      <li><span class="step" aria-hidden="true">1</span><span><span class="sr-only">步驟 1：</span><strong>上傳空白表</strong>：選學校用的 IEP 空白 Word 檔，網頁會找出目標表與學生現況在哪裡。</span></li>
+      <li><span class="step" aria-hidden="true">2</span><span><span class="sr-only">步驟 2：</span><strong>填基本資料</strong>：學生姓名只會寫進最後下載的 Word 檔，不會出現在要交給 AI 的文字裡。</span></li>
+      <li><span class="step" aria-hidden="true">3</span><span><span class="sr-only">步驟 3：</span><strong>一次做一個領域</strong>：填好教材與學生能力，按「複製提示詞」，到 ChatGPT、Gemini 或 Claude 的對話框貼上送出；AI 回覆後把整段回覆複製回來，貼進 3 下方的回覆框，按「加入這個領域」。網頁會檢查目標寫法，有問題會列出來。有幾個領域就重複幾次。</span></li>
+      <li><span class="step" aria-hidden="true">4</span><span><span class="sr-only">步驟 4：</span><strong>學生現況</strong>：可以略過；要寫的話做法和 3 一樣。</span></li>
+      <li><span class="step" aria-hidden="true">5</span><span><span class="sr-only">步驟 5：</span><strong>下載</strong>：按「填進空白表並下載」，用 Word 打開確認內容後再使用。</span></li>
+    </ul>
+    <p class="hint">「提示詞」是網頁替你寫好、要貼給 AI 的一段指令，裡面已經放了目標寫法規則與評量代碼；這個網頁自己不會連到 AI。做到一半可以在 5「存成資料檔」，下次「讀入資料檔」接著做。</p>
   </section>
 
   <section class="card" aria-labelledby="h1-blank">
