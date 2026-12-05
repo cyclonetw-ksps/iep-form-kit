@@ -199,3 +199,9 @@ test('檢查器：「第1點」對到學年目標 1；特需註記後多一個�
   assert.ok(!issues.includes('warn:special-needs-separate'));
   assert.ok(!issues.includes('warn:special-needs-required'));
 });
+
+test('檢查器：「正確率約八成」要提示，「完成、成語、一成不變」不提示', () => {
+  assert.ok(rulesOf(lintFillData(data([goal({ goal: '能用直式計算乘法，正確率約八成。' })]), { codes })).includes('warn:no-criterion-in-text'));
+  for (const text of ['能完成作業單。', '能說出成語的意思。', '能說出一成不變的意思。'])
+    assert.ok(!rulesOf(lintFillData(data([goal({ goal: text })]), { codes })).includes('warn:no-criterion-in-text'), text);
+});
