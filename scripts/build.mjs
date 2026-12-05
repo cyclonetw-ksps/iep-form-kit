@@ -25,7 +25,9 @@ for (const page of PAGES) {
   });
   const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
   const shell = readFileSync(root(page.html), 'utf8');
-  if (/<script[^>]+src=|<link[^>]+href=|https?:\/\//.test(shell)) throw new Error(`${page.html} 不應引用外部資源`);
+  // 外部網址只准出現在 CSP 的 connect-src（填表頁用金鑰呼叫 AI 時）；頁面本身不載入任何外部資源
+  const withoutCsp = shell.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, '');
+  if (/<script[^>]+src=|<link[^>]+href=|https?:\/\//.test(withoutCsp)) throw new Error(`${page.html} 不應引用外部資源`);
   const html = shell.replace('<script>/*APP*/</script>', () => `<script>${js}</script>`);
   writeFileSync(root(page.out), html);
   process.stdout.write(`${page.out} ${(html.length / 1024).toFixed(0)} KB\n`);

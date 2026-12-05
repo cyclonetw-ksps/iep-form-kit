@@ -88,6 +88,11 @@ test('讀回覆：完整、有圍欄、截斷、接續貼上', () => {
   assert.deepEqual(parseWholeReply(`${full.slice(0, mid)}\n${full.slice(mid)}`).data, JSON.parse(full));
   // 前後說明文字裡有大括號
   assert.deepEqual(parseWholeReply(`請把 {學生代號} 換掉。\n${full}\n以上，結尾 } 符號。`).data, JSON.parse(full));
+  // 前面說明文字有落單的「{」，後面是完整回覆
+  assert.deepEqual(parseWholeReply(`請把 {學生代號 換掉。\n${full}`).data, JSON.parse(full));
+  // 真的截斷時，不能把裡面的小物件當成回覆
+  const deep = JSON.stringify({ goalTables: [{ domain: '數學', annualGoals: ['a'], semesterGoals: [{ annual: '1', goal: 'g' }, { annual: '1', goal: 'h' }] }] });
+  assert.equal(parseWholeReply(deep.slice(0, deep.lastIndexOf('{') + 5)).truncated, true);
   assert.equal(parseWholeReply('沒有 JSON').ok, false);
   assert.match(parseWholeReply('{"a": 1 "b": 2}').message, /JSON 格式有誤/);
   assert.match(CONTINUE_PROMPT, /不要重複/);
@@ -141,4 +146,17 @@ test('ODT 追蹤修訂裡刪除的段落不抽進提示詞', async () => {
   zip.file('content.xml', `<?xml version="1.0"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text><text:tracked-changes><text:changed-region text:id="c1"><text:deletion><text:p>已刪除的舊句子</text:p></text:deletion></text:changed-region></text:tracked-changes><text:p>現在的內文</text:p></office:text></office:body></office:document-content>`);
   const text = await documentText(await zip.generateAsync({ type: 'uint8array' }));
   assert.equal(text, '現在的內文');
+});
+
+test('分開寫：只寫目標的提示詞沒有現況，只寫現況的沒有評量區間；重寫附上目前內容與要求', () => {
+  const input = { domains: [{ name: '數學' }], students: [{ name: 's', text: '能數到 100' }] };
+  const goals = buildWholePrompt({ rules, codes, input, part: 'goals' });
+  assert.ok(!goals.includes('【學生現況】'));
+  assert.ok(goals.includes('【評量區間】'));
+  const profile = buildWholePrompt({ rules, codes, input, part: 'profile' });
+  assert.ok(!profile.includes('【評量區間】'));
+  assert.ok(profile.includes('能數到 100'));
+  const table = { domain: '數學', annualGoals: ['能計算二位數加法。'], semesterGoals: [] };
+  const re = buildWholePrompt({ rules, codes, input, part: 'goals', rewrite: { table, request: '改簡單一點' } });
+  assert.ok(re.includes('能計算二位數加法。') && re.includes('改簡單一點') && re.includes('重寫'));
 });

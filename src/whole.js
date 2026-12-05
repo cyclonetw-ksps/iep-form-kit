@@ -17,9 +17,13 @@ const block = (title, text) => [`=== ${title} ===`, String(text ?? '').trim() ||
  *          domains: [{ name, materials }], students: [{ name, text }], notes,
  *          plan, materials: [{ name, text }], attachments: [檔名] }
  * options：空白表上的現況選項（listProfileOptions），沒有空白表時可省略。
+ * part：'all'（整份，預設）、'goals'（只寫目標；用金鑰時一個領域一次）、'profile'（只寫現況）。
+ * rewrite：{ table, request }，只在 part 'goals' 時用：附上目前的內容與老師的修改要求，請 AI 重寫這個領域。
  */
-export function buildWholePrompt({ rules, codes, options, input }) {
+export function buildWholePrompt({ rules, codes, options, input, part = 'all', rewrite }) {
   const i = input ?? {};
+  const goals = part !== 'profile';
+  const profile = part !== 'goals';
   const domains = (i.domains ?? []).filter((d) => d.name);
   const students = (i.students ?? []).filter((s) => String(s.text ?? '').trim());
   const materials = (i.materials ?? []).filter((m) => String(m.text ?? '').trim());
@@ -27,20 +31,35 @@ export function buildWholePrompt({ rules, codes, options, input }) {
   const items = options?.items ?? [];
   const L = [];
 
-  L.push('你是熟悉臺灣十二年國教特殊教育課程的特教老師助手。請依下面已去識別化的學生資料、課程計畫與教材，一次草擬整份 IEP：每個領域的學年目標與學期目標，以及學生現況。只回傳一個 JSON。');
+  const task = {
+    all: '一次草擬整份 IEP：每個領域的學年目標與學期目標，以及學生現況',
+    goals: rewrite ? '依老師的要求，重寫下面這個領域的學年目標與學期目標' : '草擬下面領域的學年目標與學期目標',
+    profile: '草擬 IEP 的學生現況（各項目勾選與補充說明、優弱勢、對普通班適應的影響）',
+  }[part];
+  L.push(`你是熟悉臺灣十二年國教特殊教育課程的特教老師助手。請依下面已去識別化的學生資料${goals ? '、課程計畫與教材' : ''}，${task}。只回傳一個 JSON。`);
   L.push('只根據這裡提供的資料寫，不要編造資料裡沒有的事實、生字表或數量；資訊不足的地方照常草擬通用寫法，並在 checks 列出要老師確認的事項。');
   L.push('');
   L.push('【基本資料】');
   L.push(`- 學生代號：${i.studentCode || '學生'}；就讀年級：${i.grade || '未填'}`);
   L.push(`- ${i.schoolYear || ''}學年度第${i.semester || ''}學期，從 ${i.semesterStart || '（未填）'} 到 ${i.semesterEnd || '（未填）'}`);
-  L.push('');
-  L.push('【要寫的領域】每個領域輸出一張 goalTables，名稱照抄：');
-  domains.forEach((d, k) => L.push(`${k + 1}. ${d.name}${d.materials ? `（教材：${d.materials}）` : ''}`));
-  if (!domains.length) L.push('（老師沒有勾選，請依學生資料判斷需要的領域，並在 checks 說明）');
-  L.push('');
-  L.push('【評量區間】');
-  L.push('- 每個領域依課程計畫的週次與單元，切成每段約 2 到 4 週的評量區間，起訖日期都要落在學期內；沒有課程計畫時依教科書單元順序平均切分，並在 checks 提醒老師核對日期。');
-  L.push('- 每一條學年目標在每個評量區間都至少要有一條學期目標，學期目標的 span 就是它所在區間的起訖。');
+  if (goals) {
+    L.push('');
+    L.push('【要寫的領域】每個領域輸出一張 goalTables，名稱照抄：');
+    domains.forEach((d, k) => L.push(`${k + 1}. ${d.name}${d.materials ? `（教材：${d.materials}）` : ''}`));
+    if (!domains.length) L.push('（老師沒有勾選，請依學生資料判斷需要的領域，並在 checks 說明）');
+    L.push('');
+    L.push('【評量區間】');
+    L.push('- 每個領域依課程計畫的週次與單元，切成每段約 2 到 4 週的評量區間，起訖日期都要落在學期內；沒有課程計畫時依教科書單元順序平均切分，並在 checks 提醒老師核對日期。');
+    L.push('- 每一條學年目標在每個評量區間都至少要有一條學期目標，學期目標的 span 就是它所在區間的起訖。');
+  }
+  if (rewrite) {
+    L.push('');
+    L.push('【目前的內容】');
+    L.push(JSON.stringify({ domain: rewrite.table.domain, integrated: rewrite.table.integrated ?? '', annualGoals: rewrite.table.annualGoals, semesterGoals: rewrite.table.semesterGoals }, null, 2));
+    L.push('');
+    L.push('【老師的修改要求】');
+    L.push(String(rewrite.request ?? '').trim() || '依下面的規則全面檢查並改寫，修正不符合規則的地方。');
+  }
   L.push('');
   L.push('【學生資料】（已去識別化；姓名已換成遮蔽字或代號，不要猜測真實身分）');
   if (students.length) students.forEach((s) => L.push(block(s.name || '學生資料', s.text)));
@@ -50,71 +69,71 @@ export function buildWholePrompt({ rules, codes, options, input }) {
     L.push('【老師補充觀察】');
     L.push(String(i.notes).trim());
   }
-  L.push('');
-  L.push('【課程計畫與教材】');
-  if (String(i.plan ?? '').trim()) L.push(block('老師貼上的課程計畫或進度', i.plan));
-  materials.forEach((m) => L.push(block(m.name || '教材', m.text)));
-  if (attachments.length) L.push(`- 老師另外在這則對話附上了檔案：${attachments.join('、')}。請一併閱讀；如果你看不到附件，請在 checks 說明。`);
-  if (!String(i.plan ?? '').trim() && !materials.length && !attachments.length) L.push('（沒有提供；請寫通用目標，並在 checks 列出需要老師補的單元資訊）');
-  L.push('');
-  L.push('【目標寫法規則】');
-  L.push(bullet([...(rules?.writing ?? []), ...(rules?.structure ?? [])]));
-  L.push('');
-  L.push('【日期與評量規則】');
-  L.push(bullet([...(rules?.dates ?? []), ...(rules?.assessment ?? [])]));
-  if (codes) {
+  if (goals) {
     L.push('');
-    L.push('【代碼（只能用這些）】');
-    L.push(`- 評量方式 method：${codeList(codes.method)}`);
-    L.push(`- 評量支持 support：${codeList(codes.support)}`);
-    L.push(`- 評量標準 standard：${codeList(codes.standard)}`);
-    if (rules?.methodHints?.length) L.push(`- 方式選法：${rules.methodHints.map((h) => `${h.behavior}→${h.method}`).join('；')}`);
-    if (codes.spanFormat) L.push(`- 起訖日期 span 格式：${codes.spanFormat}`);
-  }
-  L.push('');
-  L.push('【學生現況】');
-  if (items.length) {
-    L.push('依學生資料填表上的現況項目。check、needsCheck、strengths、weaknesses 只能從下面列的選項原字照抄；資料沒提到的項目不要勾、不要寫。');
-    for (const item of items) {
-      L.push(`■ ${item.name}`);
-      if (item.description.length) L.push(`  現況可勾選（check）：${item.description.join('｜')}`);
-      if (item.needs.length) L.push(`  需求評估可勾選（needsCheck）：${item.needs.join('｜')}`);
-      else L.push('  這張表沒有需求評估的勾選項，不要寫 needsCheck。');
+    L.push('【課程計畫與教材】');
+    if (String(i.plan ?? '').trim()) L.push(block('老師貼上的課程計畫或進度', i.plan));
+    materials.forEach((m) => L.push(block(m.name || '教材', m.text)));
+    if (attachments.length) L.push(`- 老師另外在這則對話附上了檔案：${attachments.join('、')}。請一併閱讀；如果你看不到附件，請在 checks 說明。`);
+    if (!String(i.plan ?? '').trim() && !materials.length && !attachments.length) L.push('（沒有提供；請寫通用目標，並在 checks 列出需要老師補的單元資訊）');
+    L.push('');
+    L.push('【目標寫法規則】');
+    L.push(bullet([...(rules?.writing ?? []), ...(rules?.structure ?? [])]));
+    L.push('');
+    L.push('【日期與評量規則】');
+    L.push(bullet([...(rules?.dates ?? []), ...(rules?.assessment ?? [])]));
+    if (codes) {
+      L.push('');
+      L.push('【代碼（只能用這些）】');
+      L.push(`- 評量方式 method：${codeList(codes.method)}`);
+      L.push(`- 評量支持 support：${codeList(codes.support)}`);
+      L.push(`- 評量標準 standard：${codeList(codes.standard)}`);
+      if (rules?.methodHints?.length) L.push(`- 方式選法：${rules.methodHints.map((h) => `${h.behavior}→${h.method}`).join('；')}`);
+      if (codes.spanFormat) L.push(`- 起訖日期 span 格式：${codes.spanFormat}`);
     }
-    if (options?.strengths?.length) L.push(`■ 優勢／弱勢可勾選（strengths、weaknesses）：${options.strengths.join('｜')}`);
-  } else {
-    L.push('老師沒有提供空白表的現況項目。請用「學業能力」「溝通能力」「社會情緒」「生活自理」「感官功能」「動作能力」「健康狀況」「認知能力」等項目寫 supplement，不要寫 check、needsCheck。');
   }
-  if (rules?.consistency?.length) L.push(bullet(rules.consistency));
-  L.push('- 每個勾選的優勢、弱勢都要在說明裡簡要交代；「對普通班適應的影響」一定要寫。');
+  if (profile) {
+    L.push('');
+    L.push('【學生現況】');
+    if (items.length) {
+      L.push('依學生資料填表上的現況項目。check、needsCheck、strengths、weaknesses 只能從下面列的選項原字照抄；資料沒提到的項目不要勾、不要寫。');
+      for (const item of items) {
+        L.push(`■ ${item.name}`);
+        if (item.description.length) L.push(`  現況可勾選（check）：${item.description.join('｜')}`);
+        if (item.needs.length) L.push(`  需求評估可勾選（needsCheck）：${item.needs.join('｜')}`);
+        else L.push('  這張表沒有需求評估的勾選項，不要寫 needsCheck。');
+      }
+      if (options?.strengths?.length) L.push(`■ 優勢／弱勢可勾選（strengths、weaknesses）：${options.strengths.join('｜')}`);
+    } else {
+      L.push('老師沒有提供空白表的現況項目。請用「學業能力」「溝通能力」「社會情緒」「生活自理」「感官功能」「動作能力」「健康狀況」「認知能力」等項目寫 supplement，不要寫 check、needsCheck。');
+    }
+    if (rules?.consistency?.length) L.push(bullet(rules.consistency));
+    L.push('- 每個勾選的優勢、弱勢都要在說明裡簡要交代；「對普通班適應的影響」一定要寫。');
+  }
   L.push('');
   L.push('【輸出格式】只回傳一個 JSON 物件，不要加說明文字或 Markdown 圍欄。內容很長也要完整寫完，不要用「……」或「同上」省略：');
-  L.push(
-    JSON.stringify(
+  const example = {};
+  if (goals)
+    example.goalTables = [
       {
-        goalTables: [
-          {
-            domain: domains[0]?.name ?? '語文（國語文）',
-            integrated: '學習策略',
-            annualGoals: ['能……。', '在視覺提示下，能……。（學習策略）'],
-            semesterGoals: [{ annual: '1', goal: '在圖片提示下，能……。', span: codes?.spanFormat ?? '115.09.01｜115.10.20', method: 'B', support: 'P', standard: '4' }],
-          },
-        ],
-        profile: {
-          items: { [items[0]?.name ?? '學業能力']: { check: ['……'], supplement: '一到三句', needsCheck: ['……'] } },
-          strengths: ['……'],
-          strengthsNote: '……',
-          weaknesses: ['……'],
-          weaknessesNote: '……',
-          impact: '……',
-        },
-        checks: ['需要老師確認的事項'],
+        domain: rewrite?.table.domain ?? domains[0]?.name ?? '語文（國語文）',
+        integrated: '學習策略',
+        annualGoals: ['能……。', '在視覺提示下，能……。（學習策略）'],
+        semesterGoals: [{ annual: '1', goal: '在圖片提示下，能……。', span: codes?.spanFormat ?? '115.09.01｜115.10.20', method: 'B', support: 'P', standard: '4' }],
       },
-      null,
-      2,
-    ),
-  );
-  L.push('annualGoals 不要自己加編號；semesterGoals 的 annual 填對應學年目標的序號（從 1 開始）。goalTables 依上面領域的順序輸出，最後才輸出 profile 與 checks。');
+    ];
+  if (profile)
+    example.profile = {
+      items: { [items[0]?.name ?? '學業能力']: { check: ['……'], supplement: '一到三句', needsCheck: ['……'] } },
+      strengths: ['……'],
+      strengthsNote: '……',
+      weaknesses: ['……'],
+      weaknessesNote: '……',
+      impact: '……',
+    };
+  example.checks = ['需要老師確認的事項'];
+  L.push(JSON.stringify(example, null, 2));
+  if (goals) L.push(`annualGoals 不要自己加編號；semesterGoals 的 annual 填對應學年目標的序號（從 1 開始）。${part === 'all' ? 'goalTables 依上面領域的順序輸出，最後才輸出 profile 與 checks。' : ''}`);
   return L.join('\n');
 }
 
@@ -166,8 +185,8 @@ export function parseWholeReply(text) {
     seen = true;
     const span = jsonSpan(joined, from);
     if (span.depth > 0) {
-      truncated = true;
-      break; // 之後的「{」都在這個沒關的物件裡
+      truncated = true; // 可能是前面說明文字裡落單的「{」：繼續試後面的起點，都讀不出來才算截斷
+      continue;
     }
     const body = joined.slice(span.start, span.end + 1);
     // 接續貼上的接縫若落在字串中間，會多出換行；JSON 字串裡本來就不能有真的換行，直接拿掉
@@ -175,7 +194,8 @@ export function parseWholeReply(text) {
     for (const raw of [body, fixed, fixed.replace(/[“”]/g, '"').replace(/,\s*([}\]])/g, '$1')]) {
       try {
         const data = JSON.parse(raw);
-        if (data && typeof data === 'object' && !Array.isArray(data)) return { ok: true, data };
+        // 只接受像回覆本體的物件：截斷回覆裡面的小物件（例如單一學期目標）不算
+        if (data && typeof data === 'object' && !Array.isArray(data) && ['goalTables', 'profile', 'checks'].some((k) => k in data)) return { ok: true, data };
       } catch (e) {
         last = e;
       }
